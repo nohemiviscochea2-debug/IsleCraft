@@ -341,8 +341,9 @@ export function PauseDrawer({ snap, audioOn, onResume, onToggleAudio, onRestart 
             <div className="mt-4 flex flex-col gap-2">
               <button
                 type="button"
+                autoFocus
                 onClick={onResume}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-4 text-sm font-semibold text-[#121614] hover:bg-[#e59a47]"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-4 text-sm font-semibold text-[#121614] hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 <Play className="h-4 w-4" />
                 Reanudar
@@ -350,7 +351,7 @@ export function PauseDrawer({ snap, audioOn, onResume, onToggleAudio, onRestart 
               <button
                 type="button"
                 onClick={onToggleAudio}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#e8dfce]/18 bg-[#0e1211] px-4 text-sm font-medium text-[#f2e8d6] hover:border-[#d98a36]/60"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#e8dfce]/18 bg-[#0e1211] px-4 text-sm font-medium text-[#f2e8d6] hover:border-[#d98a36]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 {audioOn ? <Volume2 className="h-4 w-4 text-[#d98a36]" /> : <VolumeX className="h-4 w-4 text-[#9e9482]" />}
                 {audioOn ? 'Audio activo' : 'Audio silenciado'}
@@ -358,7 +359,7 @@ export function PauseDrawer({ snap, audioOn, onResume, onToggleAudio, onRestart 
               <button
                 type="button"
                 onClick={onRestart}
-                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#c4493b]/40 bg-[#1a1312] px-4 text-sm font-medium text-[#e08b7d] hover:border-[#c4493b]"
+                className="flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-[#c4493b]/40 bg-[#1a1312] px-4 text-sm font-medium text-[#e08b7d] hover:border-[#c4493b] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 <RotateCcw className="h-4 w-4" />
                 Reiniciar isla

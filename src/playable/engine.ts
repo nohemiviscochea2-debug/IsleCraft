@@ -174,6 +174,7 @@ export class IslaCuervoGame {
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private footprints: { x: number; y: number; angle: number; life: number }[] = [];
   private footprintAccum = 0;
+  private gamepadButtonsPrev: boolean[] = [];
 
   constructor(canvas: HTMLCanvasElement, onSnapshot: (snap: GameSnapshot) => void) {
     this.canvas = canvas;
@@ -1521,7 +1522,7 @@ export class IslaCuervoGame {
     }
     this.syncAmbienceNow();
 
-    // Player movement (keyboard + mobile virtual joystick + dodge roll dash)
+    // Player movement (keyboard + mobile virtual joystick + Android TV D-pad/gamepad)
     let mx = this.touchMoveX;
     let my = this.touchMoveY;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
@@ -1529,9 +1530,53 @@ export class IslaCuervoGame {
     if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
     if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
 
+    let padSprint = false;
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const pad = pads.find((g) => g && g.connected) ?? null;
+    if (pad) {
+      const ax = pad.axes[0] ?? 0;
+      const ay = pad.axes[1] ?? 0;
+      if (Math.hypot(ax, ay) > 0.22) {
+        mx += ax;
+        my += ay;
+      }
+      if (pad.buttons[12]?.pressed) my -= 1; // D-pad Up
+      if (pad.buttons[13]?.pressed) my += 1; // D-pad Down
+      if (pad.buttons[14]?.pressed) mx -= 1; // D-pad Left
+      if (pad.buttons[15]?.pressed) mx += 1; // D-pad Right
+      if (pad.buttons[6]?.pressed || pad.buttons[7]?.pressed) padSprint = true;
+
+      const pressedNow = (idx: number) => Boolean(pad.buttons[idx]?.pressed);
+      const justPressed = (idx: number) => pressedNow(idx) && !this.gamepadButtonsPrev[idx];
+
+      if (justPressed(0)) this.triggerAction(); // A / Cross / TV OK
+      if (justPressed(1)) this.triggerDash(); // B / Circle
+      if (justPressed(2)) this.quickUseFoodOrMed(); // X / Square
+      if (justPressed(9)) this.setPaused(true); // Start
+      if (justPressed(4) || justPressed(5)) {
+        const order: EquippedTool[] = ['mano', 'hacha', 'pico', 'lanza', 'antorcha'];
+        const curIdx = order.indexOf(this.equipped);
+        const dir = justPressed(5) ? 1 : -1;
+        for (let step = 1; step <= order.length; step++) {
+          const next = order[(curIdx + dir * step + order.length) % order.length];
+          const owned =
+            next === 'mano' ||
+            (next === 'hacha' && this.countItem('Hacha primitiva') > 0) ||
+            (next === 'pico' && this.countItem('Pico de hueso') > 0) ||
+            (next === 'lanza' && this.countItem('Lanza') > 0) ||
+            (next === 'antorcha' && this.countItem('Antorcha') > 0);
+          if (owned) {
+            this.equipTool(next);
+            break;
+          }
+        }
+      }
+      this.gamepadButtonsPrev = pad.buttons.map((b) => Boolean(b?.pressed));
+    }
+
     const mag = Math.hypot(mx, my);
     const sprinting =
-      (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint) &&
+      (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint || padSprint) &&
       this.energy > 5 &&
       mag > 0.1;
 
@@ -2061,7 +2106,13 @@ export class IslaCuervoGame {
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.modalOpen) return;
     if (this.status !== 'playing') {
-      if ((e.code === 'Escape' || e.code === 'KeyP') && this.status === 'paused') {
+      if (
+        (e.code === 'Escape' ||
+          e.code === 'KeyP' ||
+          e.key === 'GoBack' ||
+          e.key === 'BrowserBack') &&
+        this.status === 'paused'
+      ) {
         this.setPaused(false);
       }
       return;
@@ -2072,14 +2123,16 @@ export class IslaCuervoGame {
       e.code === 'ArrowDown' ||
       e.code === 'ArrowLeft' ||
       e.code === 'ArrowRight' ||
-      e.code === 'Space'
+      e.code === 'Space' ||
+      e.code === 'Enter' ||
+      e.code === 'NumpadEnter'
     ) {
       e.preventDefault();
     }
 
     this.keys.add(e.code);
 
-    if (e.code === 'KeyE' || e.code === 'Space') {
+    if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       this.triggerAction();
     } else if (e.code === 'Digit1') {
       this.equipTool('mano');
@@ -2097,7 +2150,13 @@ export class IslaCuervoGame {
       this.triggerDash();
     } else if (e.code === 'KeyR') {
       this.sleep();
-    } else if (e.code === 'Escape' || e.code === 'KeyP') {
+    } else if (
+      e.code === 'Escape' ||
+      e.code === 'KeyP' ||
+      e.key === 'GoBack' ||
+      e.key === 'BrowserBack' ||
+      e.code === 'Backspace'
+    ) {
       this.setPaused(true);
     }
   };

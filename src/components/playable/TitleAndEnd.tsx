@@ -1,4 +1,5 @@
 import portadaImg from '../../assets/images/isla_cuervo_portada_1797950636418.jpg';
+import apkIconImg from '../../assets/images/apk_icon_isla_cuervo_1797956086924.jpg';
 import playaImg from '../../assets/images/isla_zona_playa_1797950636124.jpg';
 import acantiladoImg from '../../assets/images/isla_zona_acantilado_1797950637557.jpg';
 import selvaImg from '../../assets/images/isla_zona_selva_1797950636880.jpg';
@@ -102,33 +103,21 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
         {/* Quiet top bar */}
         <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-[#cfc4ae]/80">
           <span className="whitespace-nowrap">Supervivencia en tiempo real</span>
-          <span className="hidden whitespace-nowrap sm:inline">Formato horizontal · Guardado local</span>
+          <span className="hidden whitespace-nowrap sm:inline">PC · Móvil horizontal · Android TV</span>
         </div>
 
         {/* Center 2-column split */}
         <div className="my-auto grid grid-cols-1 items-center gap-6 py-2 md:grid-cols-[1.15fr_0.95fr] lg:gap-12">
           {/* Left hero anchor */}
           <div className="flex flex-col items-start text-left">
-            {/* Compass Crest */}
+            {/* Generated APK Icon Crest */}
             <div className="mb-3 flex items-center gap-3">
-              <svg
-                width="42"
-                height="42"
-                viewBox="0 0 64 64"
-                fill="none"
-                aria-hidden="true"
-                className="shrink-0 text-[#d98a36] sm:h-12 sm:w-12"
-              >
-                <circle cx="32" cy="32" r="27" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.8" />
-                <path
-                  d="M32 7L39 27L57 32L39 37L32 57L25 37L7 32L25 27L32 7Z"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                  fill="rgba(217,138,54,0.16)"
-                />
-                <circle cx="32" cy="32" r="3.5" fill="#f5d28e" />
-              </svg>
+              <img
+                src={apkIconImg}
+                alt="Emblema de Isla Cuervo"
+                referrerPolicy="no-referrer"
+                className="h-12 w-12 shrink-0 rounded-xl border border-[#d98a36]/55 object-cover shadow-lg sm:h-14 sm:w-14"
+              />
               <div className="h-px w-14 bg-gradient-to-r from-[#d98a36]/80 to-transparent" />
             </div>
 
@@ -145,8 +134,9 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
               {hasSave && (
                 <button
                   type="button"
+                  autoFocus
                   onClick={onContinue}
-                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] shadow-lg transition hover:bg-[#e59a47] active:scale-[0.98]"
+                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] shadow-lg transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
                 >
                   <Compass className="h-4 w-4 shrink-0" />
                   Continuar (Día {savedDay ?? 1})
@@ -154,8 +144,9 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
               )}
               <button
                 type="button"
+                autoFocus={!hasSave}
                 onClick={onStartNew}
-                className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
+                className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98] ${
                   hasSave
                     ? 'border border-[#e8dfce]/30 bg-[#131917]/88 text-[#f4ecdc] hover:border-[#d98a36]/75'
                     : 'bg-[#d98a36] text-[#121614] shadow-lg hover:bg-[#e59a47]'
@@ -263,8 +254,9 @@ export function EndScreen({ snap, onRestart }: EndScreenProps) {
 
         <button
           type="button"
+          autoFocus
           onClick={onRestart}
-          className="mt-6 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-5 py-3 text-sm font-semibold text-[#121614] transition hover:bg-[#e59a47] active:scale-[0.98]"
+          className="mt-6 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-5 py-3 text-sm font-semibold text-[#121614] transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
         >
           <RotateCcw className="h-4 w-4" />
           Volver a jugar

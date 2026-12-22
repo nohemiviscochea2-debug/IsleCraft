@@ -19,7 +19,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -36,31 +36,19 @@ jobs:
           log-accepted-android-sdk-licenses: false
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web bundle
         run: npm run build
 
-      - name: Add or sync Capacitor Android project
+      - name: Add, sync, and configure Capacitor Android (Mobile + TV + Icons)
         run: |
           if [ ! -d "android" ]; then
             npx cap add android
           fi
           npx cap sync android
-          python3 - <<'EOF'
-          import re, pathlib
-          p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-          txt = p.read_text()
-          if "android:screenOrientation" not in txt:
-              updated, count = re.subn(
-                  r'(<activity\b[^>]*android:name="[^"]*MainActivity")',
-                  '\\1\n            android:screenOrientation="sensorLandscape"',
-                  txt,
-                  count=1,
-              )
-              if count == 1:
-                  p.write_text(updated)
-          EOF
+          python3 -m pip install --quiet --break-system-packages pillow || python3 -m pip install --quiet pillow || true
+          python3 scripts/configure-android.py
 
       - name: Build Debug APK with Gradle
         working-directory: android

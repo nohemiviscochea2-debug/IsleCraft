@@ -28,8 +28,10 @@ export function rustWarmup(): void {
   if (typeof WebAssembly === 'undefined' || typeof fetch === 'undefined') return;
 
   void (async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 1500) : null;
     try {
-      const res = await fetch('./wasm/isla_cuervo_core.wasm');
+      const res = await fetch('./wasm/isla_cuervo_core.wasm', controller ? { signal: controller.signal } : undefined);
       if (!res.ok) return;
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('text/html')) return;
@@ -41,8 +43,10 @@ export function rustWarmup(): void {
       const result = await WebAssembly.instantiate(bytes, {});
       wasmExports = result.instance.exports as unknown as RustWasmExports;
     } catch {
-      // Silencioso: en desarrollo web usamos el motor TypeScript sin errores.
+      // Silencioso: en desarrollo web o sin archivo WASM usamos el motor TypeScript.
       wasmExports = null;
+    } finally {
+      if (timer !== null) window.clearTimeout(timer);
     }
   })();
 }

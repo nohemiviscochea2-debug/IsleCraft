@@ -1,3 +1,4 @@
+import { drawFloorDropIcon, getDropRarity, getRarityGlowColor } from './dropArt.ts';
 import type { GameSettings } from './settings.ts';
 import { CHUNK_SIZE, chunkKey, type MicroProp, type TerrainAssets } from './textures.ts';
 import type {
@@ -314,7 +315,7 @@ export class RealisticRenderer {
 
     for (const d of s.groundDrops) {
       if (d.x < viewLeft - 50 || d.x > viewRight + 50 || d.y < viewTop - 50 || d.y > viewBottom + 50) continue;
-      drawList.push({ y: d.y - 6, fn: () => this.renderDrop(ctx, d, elapsed) });
+      drawList.push({ y: d.y - 6, fn: () => this.renderDrop(ctx, d, elapsed, s.px, s.py, isLow) });
     }
 
     for (const bag of s.deathBags) {
@@ -1610,36 +1611,126 @@ export class RealisticRenderer {
     ctx.fillText(`${s.label} · ${s.stage}/${s.maxStage}`, s.x, s.y + s.radius * 0.68 + 17);
   }
 
-  private renderDrop(ctx: CanvasRenderingContext2D, d: GroundDrop, elapsed: number) {
+  private renderDrop(
+    ctx: CanvasRenderingContext2D,
+    d: GroundDrop,
+    elapsed: number,
+    px: number,
+    py: number,
+    isLow: boolean,
+  ) {
     const bob = Math.sin(elapsed * 2.8 + d.bobPhase) * 2.2;
-    const col =
-      d.category === 'Comida y agua'
-        ? '#e89b49'
-        : d.category === 'Medicina'
-          ? '#72c286'
-          : d.category === 'Armaduras'
-            ? '#a9c8e8'
-            : d.category === 'Herramientas' || d.category === 'Armas y defensa'
-              ? '#8ab4cf'
-              : '#dfd2b4';
+    const rarity = getDropRarity(d.name);
+    const glowColor = getRarityGlowColor(rarity);
+    const dist = Math.hypot(d.x - px, d.y - py);
+    const near = dist < 115;
 
-    ctx.fillStyle = 'rgba(8, 12, 10, 0.34)';
+    // Ground contact shadow
+    ctx.fillStyle = 'rgba(8, 12, 10, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(d.x, d.y + 6, 10, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(d.x, d.y + 8, 11.5 - bob * 0.25, 4.8 - bob * 0.1, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = col;
-    ctx.strokeStyle = '#1d1b16';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.arc(d.x, d.y - 3 + bob, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // Subtle ground glow halo for uncommon/rare/epic items (or nearby focus)
+    if (glowColor || near) {
+      const pulse = isLow ? 0.55 : 0.45 + 0.22 * Math.sin(elapsed * 3.8 + d.bobPhase);
+      ctx.save();
+      ctx.globalAlpha = glowColor ? pulse : 0.24;
+      ctx.strokeStyle = glowColor ?? '#f5ead2';
+      ctx.lineWidth = rarity === 'epic' ? 2.2 : 1.6;
+      ctx.beginPath();
+      ctx.ellipse(d.x, d.y + 7.5, rarity === 'epic' ? 14.5 : 12.8, rarity === 'epic' ? 6.2 : 5.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
-    ctx.fillStyle = 'rgba(255,255,255,0.65)';
-    ctx.beginPath();
-    ctx.arc(d.x - 2.2, d.y - 5.2 + bob, 2, 0, Math.PI * 2);
-    ctx.fill();
+    // Soft backlit aura disk behind icon so it pops clearly against dark grass/rock
+    ctx.save();
+    ctx.translate(d.x, d.y - 3 + bob);
+    if (glowColor) {
+      ctx.fillStyle = glowColor;
+      ctx.globalAlpha = isLow ? 0.18 : rarity === 'epic' ? 0.24 + 0.08 * Math.sin(elapsed * 4 + d.bobPhase) : 0.16;
+      ctx.beginPath();
+      ctx.arc(0, 0, rarity === 'epic' ? 14.5 : 12.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = 'rgba(18, 16, 12, 0.26)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Render crisp real item illustration
+    ctx.scale(1.06, 1.06);
+    drawFloorDropIcon(ctx, d.name, d.category);
+    ctx.restore();
+
+    // Twinkling star spark for rare/epic drops on balanced/high quality
+    if (!isLow && (rarity === 'epic' || rarity === 'rare')) {
+      const tw = Math.max(0, Math.sin(elapsed * 5.2 + d.bobPhase * 2));
+      if (tw > 0.35) {
+        const sr = (rarity === 'epic' ? 4.2 : 3.2) * tw;
+        const sx = d.x + 9;
+        const sy = d.y - 11 + bob;
+        ctx.fillStyle = rarity === 'epic' ? '#fff4b8' : '#d6f7ff';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - sr);
+        ctx.lineTo(sx + sr * 0.28, sy - sr * 0.28);
+        ctx.lineTo(sx + sr, sy);
+        ctx.lineTo(sx + sr * 0.28, sy + sr * 0.28);
+        ctx.lineTo(sx, sy + sr);
+        ctx.lineTo(sx - sr * 0.28, sy + sr * 0.28);
+        ctx.lineTo(sx - sr, sy);
+        ctx.lineTo(sx - sr * 0.28, sy - sr * 0.28);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    // Quantity stack badge (×2, ×3...)
+    if (d.quantity > 1) {
+      const qtyText = `×${d.quantity}`;
+      ctx.font = '700 9px "IBM Plex Mono", ui-monospace, monospace';
+      const tw = Math.ceil(ctx.measureText(qtyText).width);
+      const bx = d.x + 7 - tw / 2;
+      const by = d.y + 1 + bob;
+      ctx.fillStyle = 'rgba(18, 22, 20, 0.88)';
+      ctx.strokeStyle = glowColor ?? '#d9cbb0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx - 3, by - 7.5, tw + 6, 10.5, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff5dc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(qtyText, bx + tw / 2, by - 2);
+      ctx.textBaseline = 'alphabetic';
+    }
+
+    // Nearby readable name pill
+    if (near) {
+      const alpha = dist < 85 ? 1 : Math.max(0, (115 - dist) / 30);
+      const label = d.quantity > 1 ? `${d.name} ×${d.quantity}` : d.name;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+      const tw = Math.ceil(ctx.measureText(label).width);
+      const lx = d.x;
+      const ly = d.y - 21 + bob;
+      ctx.fillStyle = 'rgba(14, 18, 16, 0.84)';
+      ctx.strokeStyle = glowColor ?? 'rgba(232, 220, 194, 0.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(lx - tw / 2 - 5, ly - 8, tw + 10, 13.5, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = glowColor ?? '#f5eedc';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, lx, ly + 2);
+      ctx.restore();
+    }
   }
 
   private renderCreature(

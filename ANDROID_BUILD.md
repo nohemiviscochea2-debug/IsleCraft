@@ -25,3 +25,8 @@ GitHub Actions adjuntará automáticamente `app-debug.apk` en la sección **Rele
 
 - **En la web**: el juego usa TypeScript puro de forma inmediata (no requiere compilar Rust para probarlo en el navegador).
 - **En el APK Android (GitHub Actions)**: el flujo compila automáticamente el módulo **Rust → WebAssembly** (`rust-core/`) y lo incluye en el APK para acelerar cálculos matemáticos del terreno, distancias y lotes de partículas en móviles y televisores Android TV.
+
+## 100% sin internet (Offline)
+
+- Todos los gráficos, sonidos, código, módulo WASM y partidas guardadas (`localStorage`) funcionan **localmente dentro del APK**.
+- Se eliminaron fuentes y recursos externos para que el juego arranque y funcione sin conexión Wi-Fi ni datos móviles.

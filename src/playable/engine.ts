@@ -3324,11 +3324,32 @@ export class IslaCuervoGame {
       d.vx *= Math.pow(0.05, dt);
       d.vy *= Math.pow(0.05, dt);
 
-      const dist = Math.hypot(d.x - this.px, d.y - this.py);
-      if ((this.dropCooldowns.get(d.id) ?? 0) <= 0 && dist < 44) {
+      const dx = this.px - d.x;
+      const dy = this.py - d.y;
+      const dist = Math.hypot(dx, dy);
+      const ready = (this.dropCooldowns.get(d.id) ?? 0) <= 0;
+      const canFit = this.currentWeightKg() + d.unitWeightKg * d.quantity <= this.maxWeightKg() + 0.001;
+
+      if (ready && canFit && dist < 88 && dist > 1) {
+        const pull = (1 - dist / 88) * 320 + 140;
+        d.x += (dx / dist) * pull * dt;
+        d.y += (dy / dist) * pull * dt;
+      }
+
+      if (ready && dist < 38) {
         const added = this.addItem(d.name, d.quantity, d.unitWeightKg, d.category, d.condition);
         if (added) {
-          this.addFloat(d.x, d.y - 14, `+${d.quantity} ${d.name}`, '#e8dfce');
+          const sparkCol =
+            d.category === 'Comida y agua'
+              ? '#f2be6b'
+              : d.category === 'Medicina'
+                ? '#7ce69a'
+                : d.category === 'Armaduras'
+                  ? '#b8d7f5'
+                  : '#f2e8cf';
+          this.spawnRing(d.x, d.y + 2, 26, sparkCol, 0.3, 1.8);
+          this.spawnParticles(d.x, d.y - 4, sparkCol, 6);
+          this.addFloat(d.x, d.y - 16, `+${d.quantity} ${d.name}`, '#e8dfce');
           this.audio.playPickup();
           this.groundDrops.splice(i, 1);
         }

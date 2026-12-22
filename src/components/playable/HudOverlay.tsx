@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { ARMOR_NAMES } from '../../playable/recipes.ts';
+import { formatKeyCode } from '../../playable/settings.ts';
 import type { EquippedTool, GameSnapshot } from '../../playable/types.ts';
 import {
   Apple,
+  Award,
   Axe,
+  Crosshair,
   Flame,
   Hammer,
   Hand,
@@ -10,8 +14,11 @@ import {
   Package,
   Pause,
   Pickaxe,
+  Settings,
   Shield,
+  Sparkles,
   Swords,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -27,13 +34,17 @@ interface HudOverlayProps {
   onSleep: () => void;
   onOpenInventory: () => void;
   onOpenCraft: () => void;
+  onOpenUpgrade: () => void;
+  onOpenMissions: () => void;
+  onOpenVillage: () => void;
+  onOpenSettings: () => void;
   onToggleAudio: () => void;
   onPause: () => void;
 }
 
 function VitalMini({ label, val, color }: { label: string; val: number; color: string }) {
   return (
-    <div className="flex min-w-[46px] flex-col gap-0.5 sm:min-w-[54px]">
+    <div className="flex min-w-[42px] flex-col gap-0.5 sm:min-w-[50px]">
       <div className="flex justify-between font-mono text-[9px] leading-none text-[#d6cbb6] tabular-nums sm:text-[10px]">
         <span>{label}</span>
         <span>{val}</span>
@@ -56,6 +67,10 @@ export function HudOverlay({
   onSleep,
   onOpenInventory,
   onOpenCraft,
+  onOpenUpgrade,
+  onOpenMissions,
+  onOpenVillage,
+  onOpenSettings,
   onToggleAudio,
   onPause,
 }: HudOverlayProps) {
@@ -63,13 +78,12 @@ export function HudOverlay({
   const pointerIdRef = useRef<number | null>(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [sprintHeld, setSprintHeld] = useState(false);
-  const [useTouchHud, setUseTouchHud] = useState(false);
+  const [autoTouch, setAutoTouch] = useState(false);
 
-  // Detect landscape phones & touchscreens accurately so horizontal phones always get thumbstick controls
   useEffect(() => {
     const update = () => {
       const coarse = window.matchMedia('(pointer: coarse)').matches;
-      setUseTouchHud(coarse || window.innerWidth < 1024 || window.innerHeight < 520);
+      setAutoTouch(coarse || window.innerWidth < 1024 || window.innerHeight < 520);
     };
     update();
     window.addEventListener('resize', update);
@@ -79,6 +93,10 @@ export function HudOverlay({
       window.removeEventListener('orientationchange', update);
     };
   }, []);
+
+  const scheme = snap.settings.controlScheme;
+  const useTouchHud = scheme === 'touch' ? true : scheme === 'pc' || scheme === 'tv' ? false : autoTouch;
+  const kb = snap.settings.keyBindings;
 
   const handleStickStart = (e: React.PointerEvent<HTMLDivElement>) => {
     pointerIdRef.current = e.pointerId;
@@ -134,22 +152,24 @@ export function HudOverlay({
     { key: '2', label: 'Hacha', icon: <Axe className="h-4 w-4" />, active: snap.equipped === 'hacha', onClick: () => onEquip('hacha') },
     { key: '3', label: 'Pico', icon: <Pickaxe className="h-4 w-4" />, active: snap.equipped === 'pico', onClick: () => onEquip('pico') },
     { key: '4', label: 'Lanza', icon: <Swords className="h-4 w-4" />, active: snap.equipped === 'lanza', onClick: () => onEquip('lanza') },
-    { key: '5', label: 'Antorcha', icon: <Flame className="h-4 w-4" />, active: snap.equipped === 'antorcha', onClick: () => onEquip('antorcha') },
-    { key: '6', label: 'Usar', icon: <Apple className="h-4 w-4" />, active: false, onClick: onQuickUse },
+    { key: '5', label: 'Arco', icon: <Crosshair className="h-4 w-4" />, active: snap.equipped === 'arco', onClick: () => onEquip('arco') },
+    { key: '6', label: 'Antorcha', icon: <Flame className="h-4 w-4" />, active: snap.equipped === 'antorcha', onClick: () => onEquip('antorcha') },
+    { key: '7', label: 'Usar', icon: <Apple className="h-4 w-4" />, active: false, onClick: onQuickUse },
   ];
 
   return (
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between text-[#e8dfce]">
-      {/* ULTRA-SLIM HORIZONTAL TOP BAR */}
+      {/* TOP BAR */}
       <header className="pt-safe flex items-start justify-between gap-2 px-3 pt-2 lg:px-4 lg:pt-2.5">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/86 px-3 py-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/88 px-3 py-1.5">
           <div className="flex items-baseline gap-2 font-mono text-[11px] leading-none">
-            <span className="font-semibold text-[#f4ecdc] tabular-nums whitespace-nowrap">
+            <span className="whitespace-nowrap font-semibold text-[#f4ecdc] tabular-nums">
               Día {snap.day} · {snap.clock}
             </span>
-            <span className="hidden text-[#cfc4ae] sm:inline whitespace-nowrap">
-              {snap.zone} · {snap.weather} · {snap.tide}
+            <span className="hidden whitespace-nowrap text-[#cfc4ae] sm:inline">
+              {snap.zone} · {snap.weather}
             </span>
+            <span className="hidden text-[#8fd19e] tabular-nums lg:inline">{snap.fps} FPS</span>
           </div>
 
           <div className="hidden h-5 w-px bg-[#e8dfce]/15 md:block" />
@@ -164,10 +184,10 @@ export function HudOverlay({
 
           <div className="hidden items-center gap-2.5 font-mono text-[10px] tabular-nums xl:flex">
             <span className={tempColor}>{snap.temperature}</span>
-            {snap.hasShield && (
+            {(snap.armorTier > 0 || snap.hasShield) && (
               <span className="flex items-center gap-1 text-[#f2c779]">
                 <Shield className="h-3 w-3" />
-                Escudo
+                {snap.armorTier > 0 ? ARMOR_NAMES[snap.armorTier].replace('Armadura de ', '') : 'Escudo'}
               </span>
             )}
             <span className="text-[#cfc4ae]">
@@ -176,13 +196,21 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Right: Audio & Pause */}
+        {/* Right: Quick icons */}
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Configuración"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/88 text-[#e8dfce] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+          >
+            <Settings className="h-4 w-4 text-[#d98a36]" />
+          </button>
           <button
             type="button"
             onClick={onToggleAudio}
             aria-label="Alternar audio"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/86 text-[#e8dfce] hover:border-[#d98a36]/70"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/88 text-[#e8dfce] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
           >
             {snap.audioOn ? <Volume2 className="h-4 w-4 text-[#d98a36]" /> : <VolumeX className="h-4 w-4 text-[#9e9482]" />}
           </button>
@@ -190,91 +218,124 @@ export function HudOverlay({
             type="button"
             onClick={onPause}
             aria-label="Pausa"
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/86 text-[#e8dfce] hover:border-[#d98a36]/70"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/88 text-[#e8dfce] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
           >
             <Pause className="h-4 w-4" />
           </button>
         </div>
       </header>
 
-      {/* Escape route progress strip (clean unboxed text on left edge) */}
-      <div className="hidden px-4 sm:flex sm:flex-col sm:items-start">
-        <div className="rounded-lg border border-[#e8dfce]/12 bg-[#0e1211]/78 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed tabular-nums">
+      {/* Left status strip: escape routes + death bag alert */}
+      <div className="hidden flex-col items-start gap-1.5 px-4 sm:flex">
+        <div className="rounded-lg border border-[#e8dfce]/12 bg-[#0e1211]/80 px-2.5 py-1.5 font-mono text-[10px] leading-relaxed tabular-nums">
           <span className="text-[#7db6db]">Balsa {snap.escape.balsa.stage}/{snap.escape.balsa.maxStage}</span>
           <span className="mx-1.5 text-[#6b655a]">·</span>
           <span className="text-[#e89b49]">Baliza {snap.escape.baliza.stage}/{snap.escape.baliza.maxStage}</span>
           <span className="mx-1.5 text-[#6b655a]">·</span>
           <span className="text-[#7fd196]">Radio {snap.escape.radio.stage}/{snap.escape.radio.maxStage}</span>
         </div>
+        {snap.deathBagCount > 0 && (
+          <div className="rounded-lg border border-[#ffd275]/55 bg-[#2a2210]/90 px-2.5 py-1 font-mono text-[10px] font-semibold text-[#ffe59c]">
+            Mochila caída: sigue el haz dorado
+            {snap.nearestDeathBagDist !== null ? ` (~${snap.nearestDeathBagDist} m)` : ''}
+          </div>
+        )}
       </div>
 
-      {/* Transient notification */}
+      {/* Transient toast */}
       {snap.toast && (
-        <div className="mx-auto mb-1.5 max-w-[82vw] rounded-lg border border-[#d98a36]/45 bg-[#0e1211]/92 px-3.5 py-1.5 text-center text-xs font-medium text-[#f4ecdc]">
+        <div className="mx-auto mb-1.5 max-w-[84vw] rounded-lg border border-[#d98a36]/45 bg-[#0e1211]/92 px-3.5 py-1.5 text-center text-xs font-medium text-[#f4ecdc]">
           {snap.toast}
         </div>
       )}
 
-      {/* HORIZONTAL BOTTOM CONTROLS */}
+      {/* BOTTOM CONTROLS */}
       <footer className="pb-safe px-3 pb-2.5 lg:px-4 lg:pb-3.5">
         {!useTouchHud ? (
-          <div className="flex items-end justify-between gap-4">
-            <div className="font-mono text-[11px] text-[#cfc4ae]/85">
-              WASD Mover · Shift Correr · Q Esquivar · E / Espacio / Clic Acción · I Mochila · C Crafteo · R Dormir
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div className="hidden font-mono text-[10px] text-[#cfc4ae]/85 2xl:block">
+              {formatKeyCode(kb.moveUp)}/{formatKeyCode(kb.moveLeft)}/{formatKeyCode(kb.moveDown)}/{formatKeyCode(kb.moveRight)} Mover ·{' '}
+              {formatKeyCode(kb.action)} Acción · {formatKeyCode(kb.dash)} Esquivar · {formatKeyCode(kb.inventory)} Mochila ·{' '}
+              {formatKeyCode(kb.craft)} Crafteo · {formatKeyCode(kb.upgrade)} Mejoras
             </div>
 
-            <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#e8dfce]/15 bg-[#0e1211]/90 p-1.5">
+            <div className="pointer-events-auto ml-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-[#e8dfce]/15 bg-[#0e1211]/90 p-1.5">
               {hotbarItems.map((slot) => (
                 <button
                   key={slot.key}
                   type="button"
                   onClick={slot.onClick}
                   title={`${slot.key}: ${slot.label}`}
-                  className={`relative flex h-11 w-11 flex-col items-center justify-center rounded-lg border text-[#e8dfce] transition ${
+                  className={`relative flex h-10 w-10 flex-col items-center justify-center rounded-lg border text-[#e8dfce] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] ${
                     slot.active
                       ? 'border-[#d98a36] bg-[#d98a36]/20 text-[#f5cfa0]'
                       : 'border-[#e8dfce]/12 bg-[#141a18] hover:border-[#d98a36]/60'
                   }`}
                 >
-                  <span className="absolute left-1 top-0.5 font-mono text-[9px] text-[#9e9482]">
-                    {slot.key}
-                  </span>
+                  <span className="absolute left-1 top-0.5 font-mono text-[9px] text-[#9e9482]">{slot.key}</span>
                   {slot.icon}
                 </button>
               ))}
 
-              <div className="mx-1 h-7 w-px bg-[#e8dfce]/15" />
+              <div className="mx-0.5 h-7 w-px bg-[#e8dfce]/15" />
 
               <button
                 type="button"
                 onClick={onOpenInventory}
-                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-3 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70"
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 <Package className="h-4 w-4 text-[#d98a36]" />
-                Mochila (I)
+                Mochila
               </button>
               <button
                 type="button"
                 onClick={onOpenCraft}
-                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-3 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70"
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 <Hammer className="h-4 w-4 text-[#d98a36]" />
-                Crafteo (C)
+                Crafteo
+              </button>
+              <button
+                type="button"
+                onClick={onOpenUpgrade}
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+              >
+                <Sparkles className="h-4 w-4 text-[#ffd275]" />
+                Mejoras
+              </button>
+              <button
+                type="button"
+                onClick={onOpenMissions}
+                className="relative flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+              >
+                <Award className="h-4 w-4 text-[#8fd19e]" />
+                Misiones
+                {snap.claimableMissionsCount > 0 && (
+                  <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#5c8f6a] px-1 font-mono text-[9px] font-bold text-[#0e1610]">
+                    {snap.claimableMissionsCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenVillage}
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+              >
+                <Users className="h-4 w-4 text-[#8fd19e]" />
+                Aldea
               </button>
               <button
                 type="button"
                 onClick={onSleep}
-                className="flex h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-3 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70"
+                className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#e8dfce]/15 bg-[#141a18] px-2.5 text-xs font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
               >
                 <Moon className="h-4 w-4 text-[#8aa9c9]" />
-                Dormir (R)
               </button>
             </div>
           </div>
         ) : (
-          /* LANDSCAPE TOUCH CONTROLS (Phones & Tablets / Android APK) */
+          /* TOUCH CONTROLS */
           <div className="flex items-end justify-between gap-2">
-            {/* Compact left thumbstick */}
             <div
               ref={stickRef}
               onPointerDown={handleStickStart}
@@ -292,49 +353,33 @@ export function HudOverlay({
               />
             </div>
 
-            {/* Center slim horizontal utility bar */}
-            <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#e8dfce]/16 bg-[#0e1211]/86 p-1">
-              <button
-                type="button"
-                onClick={onOpenInventory}
-                aria-label="Abrir mochila"
-                className="flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#f2e8d6] active:scale-95"
-              >
+            <div className="pointer-events-auto flex items-center gap-1 rounded-xl border border-[#e8dfce]/16 bg-[#0e1211]/88 p-1">
+              <button type="button" onClick={onOpenInventory} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
                 <Package className="h-4 w-4 text-[#d98a36]" />
-                <span className="font-mono tabular-nums">
-                  {snap.weightKg.toFixed(0)}/{snap.maxWeightKg}
-                </span>
               </button>
-              <button
-                type="button"
-                onClick={onOpenCraft}
-                aria-label="Abrir crafteo"
-                className="flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#f2e8d6] active:scale-95"
-              >
+              <button type="button" onClick={onOpenCraft} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
                 <Hammer className="h-4 w-4 text-[#d98a36]" />
-                <span className="hidden sm:inline">Crafteo</span>
               </button>
-              <button
-                type="button"
-                onClick={onQuickUse}
-                aria-label="Usar comida o vendaje"
-                className="flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#f2e8d6] active:scale-95"
-              >
+              <button type="button" onClick={onOpenUpgrade} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
+                <Sparkles className="h-4 w-4 text-[#ffd275]" />
+              </button>
+              <button type="button" onClick={onOpenMissions} className="relative flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
+                <Award className="h-4 w-4 text-[#8fd19e]" />
+                {snap.claimableMissionsCount > 0 && (
+                  <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-[#69c983]" />
+                )}
+              </button>
+              <button type="button" onClick={onOpenVillage} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
+                <Users className="h-4 w-4 text-[#8fd19e]" />
+              </button>
+              <button type="button" onClick={onQuickUse} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
                 <Apple className="h-4 w-4 text-[#7fd196]" />
-                <span className="hidden sm:inline">Curar</span>
               </button>
-              <button
-                type="button"
-                onClick={onSleep}
-                aria-label="Dormir"
-                className="flex h-10 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-[#f2e8d6] active:scale-95"
-              >
+              <button type="button" onClick={onSleep} className="flex h-10 items-center gap-1 rounded-lg px-2 text-[11px]">
                 <Moon className="h-4 w-4 text-[#8aa9c9]" />
-                <span className="hidden sm:inline">Dormir</span>
               </button>
             </div>
 
-            {/* Right thumb cluster: Dash + Sprint pills + Action circle */}
             <div className="pointer-events-auto flex items-end gap-2 select-none">
               <div className="mb-0.5 flex flex-col gap-1.5">
                 <button
@@ -344,7 +389,7 @@ export function HudOverlay({
                     onDash();
                   }}
                   style={{ touchAction: 'none' }}
-                  className="min-h-[36px] rounded-full border border-[#e8dfce]/28 bg-[#0e1211]/82 px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#f2c779] active:scale-95 active:border-[#d98a36] active:bg-[#d98a36]/25"
+                  className="min-h-[36px] rounded-full border border-[#e8dfce]/28 bg-[#0e1211]/82 px-3 font-mono text-[10px] font-semibold uppercase tracking-wider text-[#f2c779]"
                 >
                   Esquivar
                 </button>
@@ -364,9 +409,7 @@ export function HudOverlay({
                   }}
                   style={{ touchAction: 'none' }}
                   className={`min-h-[36px] rounded-full border px-3 font-mono text-[10px] font-semibold uppercase tracking-wider ${
-                    sprintHeld
-                      ? 'border-[#d98a36] bg-[#d98a36] text-[#121614]'
-                      : 'border-[#e8dfce]/28 bg-[#0e1211]/82 text-[#e8dfce]'
+                    sprintHeld ? 'border-[#d98a36] bg-[#d98a36] text-[#121614]' : 'border-[#e8dfce]/28 bg-[#0e1211]/82 text-[#e8dfce]'
                   }`}
                 >
                   Correr

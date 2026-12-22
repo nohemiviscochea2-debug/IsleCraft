@@ -1,9 +1,13 @@
+import type { GameSettings } from './settings.ts';
+
 export type ZoneId =
   | 'Playa'
   | 'Selva interior'
   | 'Acantilado'
   | 'Cueva'
   | 'Manglar'
+  | 'Volcán'
+  | 'Ruinas'
   | 'Campamento';
 
 export type WeatherType = 'Soleado' | 'Lluvia tropical' | 'Tormenta' | 'Niebla';
@@ -13,6 +17,7 @@ export type BodyTemp = 'Hipotermia' | 'Óptima' | 'Golpe de calor';
 export type ItemCategory =
   | 'Herramientas'
   | 'Armas y defensa'
+  | 'Armaduras'
   | 'Materiales'
   | 'Comida y agua'
   | 'Medicina';
@@ -21,7 +26,11 @@ export type ItemCondition = 'Fresco' | 'Usado' | 'Podrido' | 'Roto';
 
 export type EscapeRouteId = 'radio' | 'balsa' | 'baliza';
 
-export type EquippedTool = 'mano' | 'hacha' | 'lanza' | 'antorcha' | 'pico';
+export type EquippedTool = 'mano' | 'hacha' | 'pico' | 'lanza' | 'arco' | 'antorcha';
+
+export type UpgradeTrackId = 'hacha' | 'pico' | 'lanza' | 'arco' | 'antorcha' | 'escudo' | 'mochila';
+
+export type VillagerRole = 'recolector' | 'cazador' | 'medico';
 
 export interface InventoryItem {
   id: string;
@@ -36,8 +45,12 @@ export interface InventoryItem {
 export type ResourceKind =
   | 'tree'
   | 'palm'
+  | 'banana_tree'
+  | 'apple_tree'
   | 'rock'
   | 'flint_rock'
+  | 'iron_ore'
+  | 'crystal_node'
   | 'driftwood'
   | 'bush_red'
   | 'bush_black'
@@ -50,7 +63,9 @@ export type ResourceKind =
   | 'fishing_spot'
   | 'shell_pile'
   | 'mushroom_patch'
-  | 'barrel';
+  | 'carrot_patch'
+  | 'barrel'
+  | 'ruin_pillar';
 
 export interface ResourceNode {
   id: string;
@@ -60,13 +75,26 @@ export interface ResourceNode {
   radius: number;
   hp: number;
   maxHp: number;
-  respawnTimer: number; // >0 means harvested/depleted
+  respawnTimer: number;
   hitFlash: number;
   shake: number;
   variant: number;
 }
 
-export type CreatureKind = 'crab' | 'deer' | 'boar' | 'snake' | 'croc' | 'shadow';
+export type CreatureKind =
+  | 'crab'
+  | 'rabbit'
+  | 'turtle'
+  | 'parrot'
+  | 'deer'
+  | 'boar'
+  | 'snake'
+  | 'wolf'
+  | 'spider'
+  | 'croc'
+  | 'shadow'
+  | 'specter'
+  | 'golem';
 
 export interface Creature {
   id: string;
@@ -88,6 +116,41 @@ export interface Creature {
   stateTimer: number;
   hitFlash: number;
   facing: number;
+  boss?: boolean;
+}
+
+export interface Villager {
+  id: string;
+  name: string;
+  role: VillagerRole;
+  homeStructureId: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: number;
+  walkCycle: number;
+  taskTimer: number;
+  actionCooldown: number;
+  hp: number;
+  maxHp: number;
+  colorCoat: string;
+  skinTone: string;
+  speech?: string;
+  speechTimer: number;
+  rescued: boolean; // false if waiting on island to be rescued
+}
+
+export interface Projectile {
+  id: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  life: number;
+  fromPlayer: boolean;
+  color: string;
 }
 
 export interface GroundDrop {
@@ -104,15 +167,37 @@ export interface GroundDrop {
   bobPhase: number;
 }
 
+export interface DeathBag {
+  id: string;
+  x: number;
+  y: number;
+  day: number;
+  zone: ZoneId;
+  items: InventoryItem[];
+}
+
+export type StructureKind =
+  | 'campfire'
+  | 'shelter'
+  | 'trap'
+  | 'chest'
+  | 'house'
+  | 'big_house'
+  | 'garden';
+
 export interface WorldStructure {
   id: string;
-  kind: 'campfire' | 'shelter' | 'trap';
+  kind: StructureKind;
   x: number;
   y: number;
   radius: number;
   fuel: number; // 0-100 for campfire
-  trapTimer?: number; // countdown until trap catches prey
-  trapCaught?: boolean; // true when ready to collect
+  trapTimer?: number;
+  trapCaught?: boolean;
+  gardenTimer?: number;
+  gardenReady?: boolean;
+  chestItems?: InventoryItem[];
+  label?: string;
 }
 
 export interface EscapeSite {
@@ -149,7 +234,7 @@ export interface FloatingText {
 export interface CraftingRecipe {
   id: string;
   name: string;
-  category: ItemCategory | 'Campamento';
+  category: ItemCategory | 'Campamento' | 'Aldea';
   description: string;
   energyCost: number;
   requiresCampfire?: boolean;
@@ -161,8 +246,42 @@ export interface CraftingRecipe {
     category: ItemCategory;
     condition: ItemCondition;
   };
-  structureKind?: 'campfire' | 'shelter' | 'trap';
+  structureKind?: StructureKind;
   unlockBackpack?: boolean;
+  armorTier?: number;
+  unlockHelmet?: boolean;
+}
+
+export interface UpgradeLevelDef {
+  level: number;
+  label: string;
+  statLabel: string;
+  ingredients: { name: string; quantity: number }[];
+  energyCost: number;
+  requiresCampfire?: boolean;
+}
+
+export interface MissionDef {
+  id: string;
+  title: string;
+  description: string;
+  category: 'Supervivencia' | 'Combate' | 'Aldea' | 'Exploración' | 'Mejoras';
+  goal: number;
+  rewardText: string;
+  rewards: { name: string; quantity: number }[];
+  healBonus?: number;
+}
+
+export interface MissionProgress {
+  id: string;
+  title: string;
+  description: string;
+  category: MissionDef['category'];
+  current: number;
+  goal: number;
+  completed: boolean;
+  claimed: boolean;
+  rewardText: string;
 }
 
 export interface GameSnapshot {
@@ -173,6 +292,7 @@ export interface GameSnapshot {
   weather: WeatherType;
   tide: TideType;
   zone: ZoneId;
+  fps: number;
 
   health: number;
   energy: number;
@@ -182,12 +302,18 @@ export interface GameSnapshot {
   temperature: BodyTemp;
   weightKg: number;
   maxWeightKg: number;
-  hasBackpack: boolean;
+  backpackLevel: number;
+  armorTier: number;
+  hasHelmet: boolean;
   hasShield: boolean;
+  hasLantern: boolean;
+  hasCompass: boolean;
   hasRawMeat: boolean;
+  hasBackpack: boolean;
   nearCampfire: boolean;
   nearShelter: boolean;
   equipped: EquippedTool;
+  gearLevels: Record<UpgradeTrackId, number>;
 
   injuries: string[];
   inventory: InventoryItem[];
@@ -195,10 +321,37 @@ export interface GameSnapshot {
   activePrompt: string | null;
   toast: string | null;
 
+  openChestId: string | null;
+  openChestLabel: string;
+  openChestItems: InventoryItem[];
+  chestMaxWeightKg: number;
+  chestWeightKg: number;
+
+  villagers: {
+    id: string;
+    name: string;
+    role: VillagerRole;
+    hp: number;
+    maxHp: number;
+    speech?: string;
+  }[];
+  houseCount: number;
+  villagerCapacity: number;
+  deathBagCount: number;
+  nearestDeathBagDist: number | null;
+  missions: MissionProgress[];
+  claimableMissionsCount: number;
+
   stats: {
     resourcesGathered: number;
     creaturesDefeated: number;
     itemsCrafted: number;
+    housesBuilt: number;
+    chestsBuilt: number;
+    upgradesMade: number;
+    villagersRecruited: number;
+    fishCaught: number;
+    zonesVisited: number;
   };
   endTitle?: string;
   endSummary?: string;
@@ -206,4 +359,5 @@ export interface GameSnapshot {
   audioOn: boolean;
   hasSave: boolean;
   savedDay?: number;
+  settings: GameSettings;
 }

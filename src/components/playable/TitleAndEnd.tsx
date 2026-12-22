@@ -4,13 +4,14 @@ import playaImg from '../../assets/images/isla_zona_playa_1797950636124.jpg';
 import acantiladoImg from '../../assets/images/isla_zona_acantilado_1797950637557.jpg';
 import selvaImg from '../../assets/images/isla_zona_selva_1797950636880.jpg';
 import type { GameSnapshot } from '../../playable/types.ts';
-import { Anchor, Compass, Flame, Radio, RotateCcw } from 'lucide-react';
+import { Anchor, Compass, Flame, Radio, RotateCcw, Settings } from 'lucide-react';
 
 interface TitleScreenProps {
   hasSave: boolean;
   savedDay?: number;
   onStartNew: () => void;
   onContinue: () => void;
+  onOpenSettings: () => void;
 }
 
 const EMBERS = [
@@ -57,7 +58,7 @@ const ROUTE_PREVIEWS = [
   },
 ];
 
-export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: TitleScreenProps) {
+export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenSettings }: TitleScreenProps) {
   return (
     <div className="fixed inset-0 z-40 overflow-hidden bg-[#0b0f0e] text-[#e8dfce]">
       {/* Animated panoramic artwork backdrop */}
@@ -102,15 +103,21 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
       <div className="pt-safe pb-safe relative z-10 flex h-full w-full flex-col justify-between px-6 py-5 sm:px-10 sm:py-6 lg:px-14 lg:py-9">
         {/* Quiet top bar */}
         <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-[#cfc4ae]/80">
-          <span className="whitespace-nowrap">Supervivencia en tiempo real</span>
-          <span className="hidden whitespace-nowrap sm:inline">PC · Móvil horizontal · Android TV</span>
+          <span className="whitespace-nowrap">Supervivencia · Mundo ampliado</span>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="flex items-center gap-1.5 rounded-lg border border-[#e8dfce]/20 bg-[#0e1211]/75 px-3 py-1.5 text-xs font-sans font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+          >
+            <Settings className="h-3.5 w-3.5 text-[#d98a36]" />
+            Configuración
+          </button>
         </div>
 
         {/* Center 2-column split */}
         <div className="my-auto grid grid-cols-1 items-center gap-6 py-2 md:grid-cols-[1.15fr_0.95fr] lg:gap-12">
           {/* Left hero anchor */}
           <div className="flex flex-col items-start text-left">
-            {/* Generated APK Icon Crest */}
             <div className="mb-3 flex items-center gap-3">
               <img
                 src={apkIconImg}
@@ -126,7 +133,7 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
             </h1>
 
             <p className="mt-2.5 max-w-lg text-xs leading-relaxed text-[#d9cfbb]/92 sm:mt-3 sm:text-sm lg:text-[15px]">
-              Explora selvas, acantilados, cuevas y manglares. Pesca en la orilla, coloca trampas, enciende fogatas, esquiva depredadores y elige tu ruta de escape.
+              Explora selvas, volcanes, ruinas y manglares. Construye casas, recluta aldeanos, mejora tu equipo y mochila, guarda botín en cofres y completa misiones.
             </p>
 
             {/* Primary CTA group */}
@@ -158,7 +165,7 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
             </div>
           </div>
 
-          {/* Right: 3 Escape Route Illustrated Cards (shown on landscape tablets/desktop & wide phones) */}
+          {/* Right: 3 Escape Route Illustrated Cards */}
           <div className="hidden flex-col gap-2.5 md:flex lg:gap-3">
             <div className="font-mono text-[11px] text-[#cfc4ae]/80">
               Tres rutas abiertas para escapar
@@ -191,13 +198,13 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
           </div>
         </div>
 
-        {/* Bottom quiet feature & control strip */}
+        {/* Bottom strip */}
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-[#e8dfce]/12 pt-3 font-mono text-[10px] text-[#cfc4ae]/78 sm:text-[11px]">
           <span className="whitespace-nowrap">
-            Pesca · Trampas · Setas · Naufragio · Escudo · Refugios
+            Casas · Aldeanos · Cofres · Armaduras · Arco · Misiones · Modo TV
           </span>
           <span className="whitespace-nowrap">
-            PC: WASD · Q Esquivar · E Acción · I · C &nbsp;·&nbsp; Móvil: Joystick + Acción
+            PC · Móvil horizontal · Android TV con mando
           </span>
         </div>
       </div>
@@ -207,20 +214,21 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: Title
 
 interface EndScreenProps {
   snap: GameSnapshot;
+  onRespawn: () => void;
   onRestart: () => void;
 }
 
-export function EndScreen({ snap, onRestart }: EndScreenProps) {
+export function EndScreen({ snap, onRespawn, onRestart }: EndScreenProps) {
   const escaped = snap.status === 'escaped';
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1211]/90 px-5 text-[#e8dfce]">
       <div className="w-full max-w-md rounded-xl border border-[#d98a36]/35 bg-[#141a18] p-6 text-center shadow-2xl">
         <div
           className={`font-mono text-xs uppercase tracking-[0.2em] ${
-            escaped ? 'text-[#7fd196]' : 'text-[#d9695b]'
+            escaped ? 'text-[#7fd196]' : 'text-[#f2c779]'
           }`}
         >
-          {escaped ? 'Rescate completado' : 'Fin de la travesía'}
+          {escaped ? 'Rescate completado' : 'Sin perder tus cosas'}
         </div>
         <h2 className="mt-2 font-display text-3xl font-semibold text-[#f4ecdc]">
           {snap.endTitle ?? (escaped ? 'Has escapado' : 'Has caído')}
@@ -239,28 +247,45 @@ export function EndScreen({ snap, onRestart }: EndScreenProps) {
             </div>
           </div>
           <div className="rounded-lg border border-[#e8dfce]/10 bg-[#0e1211] p-3">
-            <div className="text-[#9e9482]">Fauna vencida</div>
+            <div className="text-[#9e9482]">Enemigos</div>
             <div className="mt-0.5 text-lg font-semibold text-[#f2e8d6]">
               {snap.stats.creaturesDefeated}
             </div>
           </div>
           <div className="rounded-lg border border-[#e8dfce]/10 bg-[#0e1211] p-3">
-            <div className="text-[#9e9482]">Crafteos</div>
+            <div className="text-[#9e9482]">Casas / Aldea</div>
             <div className="mt-0.5 text-lg font-semibold text-[#f2e8d6]">
-              {snap.stats.itemsCrafted}
+              {snap.houseCount} / {snap.villagers.length}
             </div>
           </div>
         </div>
 
-        <button
-          type="button"
-          autoFocus
-          onClick={onRestart}
-          className="mt-6 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-5 py-3 text-sm font-semibold text-[#121614] transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Volver a jugar
-        </button>
+        <div className="mt-6 flex flex-col gap-2.5">
+          {!escaped && (
+            <button
+              type="button"
+              autoFocus
+              onClick={onRespawn}
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-[#d98a36] px-5 py-3 text-sm font-semibold text-[#121614] transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
+            >
+              <Compass className="h-4 w-4" />
+              Reaparecer y recuperar cosas
+            </button>
+          )}
+          <button
+            type="button"
+            autoFocus={escaped}
+            onClick={onRestart}
+            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98] ${
+              escaped
+                ? 'bg-[#d98a36] text-[#121614] hover:bg-[#e59a47]'
+                : 'border border-[#e8dfce]/20 bg-[#0e1211] text-[#cfc4ae] hover:border-[#c4493b]/70 hover:text-[#f2e8d6]'
+            }`}
+          >
+            <RotateCcw className="h-4 w-4" />
+            {escaped ? 'Volver a jugar' : 'Reiniciar isla desde cero'}
+          </button>
+        </div>
       </div>
     </div>
   );

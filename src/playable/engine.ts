@@ -1,8 +1,24 @@
-import { ESCAPE_STAGE_COSTS, ITEM_META, RECIPES } from './recipes.ts';
+import {
+  ARMOR_REDUCTION,
+  BACKPACK_MAX_WEIGHT,
+  ESCAPE_STAGE_COSTS,
+  ITEM_META,
+  MISSIONS,
+  RECIPES,
+  UPGRADE_TRACKS,
+} from './recipes.ts';
+import { RealisticRenderer } from './renderer.ts';
+import {
+  loadSettings,
+  saveSettings,
+  type GameSettings,
+} from './settings.ts';
 import { PlayableAudio } from './sound.ts';
+import { bakeRealisticTerrain } from './textures.ts';
 import type {
   BodyTemp,
   Creature,
+  DeathBag,
   EquippedTool,
   EscapeRouteId,
   EscapeSite,
@@ -12,15 +28,21 @@ import type {
   InventoryItem,
   ItemCategory,
   ItemCondition,
+  MissionProgress,
   Particle,
+  Projectile,
   ResourceNode,
   TideType,
+  UpgradeTrackId,
+  Villager,
+  VillagerRole,
   WeatherType,
   WorldStructure,
+  ZoneId,
 } from './types.ts';
-import { RealisticRenderer } from './renderer.ts';
-import { bakeRealisticTerrain } from './textures.ts';
 import {
+  CAMP_X,
+  CAMP_Y,
   SPAWN_X,
   SPAWN_Y,
   WORLD_H,
@@ -31,7 +53,15 @@ import {
 } from './worldGen.ts';
 
 const SAVE_KEY = 'isla_cuervo_playable_v1';
-const SNAPSHOT_INTERVAL = 0.1; // 10 Hz throttled React HUD updates
+const CHEST_MAX_WEIGHT_KG = 80;
+
+const VILLAGER_NAMES = ['Mateo', 'Lucía', 'Tomás', 'Sofía', 'Diego', 'Valeria', 'Bruno', 'Elena', 'Marco', 'Clara'];
+const VILLAGER_SKIN_TONES = ['#d9ad87', '#c28d64', '#a8744e', '#e3be9c'];
+const VILLAGER_ROLE_COATS: Record<VillagerRole, string> = {
+  recolector: '#6b7d48',
+  cazador: '#7a3f34',
+  medico: '#4d7a7d',
+};
 
 interface SavedState {
   day: number;
@@ -45,7 +75,11 @@ interface SavedState {
   hunger: number;
   thirst: number;
   sanity: number;
-  hasBackpack: boolean;
+  hasBackpack?: boolean;
+  backpackLevel?: number;
+  armorTier?: number;
+  hasHelmet?: boolean;
+  gearLevels?: Record<UpgradeTrackId, number>;
   equipped: EquippedTool;
   injuries: string[];
   inventory: InventoryItem[];
@@ -54,16 +88,40 @@ interface SavedState {
   resources: ResourceNode[];
   creatures: Creature[];
   groundDrops: GroundDrop[];
+  villagers?: Villager[];
+  deathBags?: DeathBag[];
+  claimedMissions?: string[];
+  visitedZones?: ZoneId[];
   stats: {
     resourcesGathered: number;
     creaturesDefeated: number;
     itemsCrafted: number;
+    housesBuilt?: number;
+    chestsBuilt?: number;
+    upgradesMade?: number;
+    villagersRecruited?: number;
+    fishCaught?: number;
+    zonesVisited?: number;
   };
   radioWreckGiven: number;
+  shipSalvageDay?: number;
 }
 
 interface ActionTarget {
-  type: 'resource' | 'creature' | 'drop' | 'escape' | 'campfire' | 'shelter' | 'trap';
+  type:
+    | 'resource'
+    | 'creature'
+    | 'drop'
+    | 'death_bag'
+    | 'villager'
+    | 'escape'
+    | 'campfire'
+    | 'shelter'
+    | 'house'
+    | 'big_house'
+    | 'chest'
+    | 'garden'
+    | 'trap';
   id: string;
   label: string;
   x: number;
@@ -71,19 +129,34 @@ interface ActionTarget {
   dist: number;
 }
 
+function defaultGearLevels(): Record<UpgradeTrackId, number> {
+  return {
+    hacha: 0,
+    pico: 0,
+    lanza: 0,
+    arco: 0,
+    antorcha: 0,
+    escudo: 0,
+    mochila: 0,
+  };
+}
+
 export class IslaCuervoGame {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private onSnapshot: (snap: GameSnapshot) => void;
   private audio = new PlayableAudio();
-
+  private settings: GameSettings;
   private renderer: RealisticRenderer;
 
   private rafId: number | null = null;
   private lastFrame = 0;
+  private lastLogicFrame = 0;
   private elapsed = 0;
   private snapshotAccum = 0;
   private saveAccum = 0;
+  private ambienceAccum = 0;
+  private fpsSmoothed = 60;
   private resizeObserver: ResizeObserver | null = null;
 
   private viewW = 1280;
@@ -99,7 +172,7 @@ export class IslaCuervoGame {
   // Core game state
   private status: GameSnapshot['status'] = 'title';
   private day = 1;
-  private minutes = 9 * 60 + 20; // 09:20 Day 1
+  private minutes = 9 * 60 + 20;
   private weather: WeatherType = 'Soleado';
   private weatherTimer = 95;
   private tide: TideType = 'Marea baja';
@@ -125,25 +198,35 @@ export class IslaCuervoGame {
   private nextBirdTimer = 14;
   private scarfTrail: { x: number; y: number }[] = [];
 
-  private health = 92;
-  private energy = 90;
-  private hunger = 86;
-  private thirst = 82;
-  private sanity = 88;
+  private health = 94;
+  private energy = 92;
+  private hunger = 88;
+  private thirst = 85;
+  private sanity = 90;
   private temperature: BodyTemp = 'Óptima';
-  private hasBackpack = false;
+  private backpackLevel = 0;
+  private armorTier = 0;
+  private hasHelmet = false;
+  private gearLevels: Record<UpgradeTrackId, number> = defaultGearLevels();
   private equipped: EquippedTool = 'mano';
   private injuries: string[] = ['Rasguño leve en el hombro'];
 
   private inventory: InventoryItem[] = [];
   private resources: ResourceNode[] = [];
   private creatures: Creature[] = [];
+  private villagers: Villager[] = [];
+  private projectiles: Projectile[] = [];
   private groundDrops: GroundDrop[] = [];
+  private deathBags: DeathBag[] = [];
   private dropCooldowns = new Map<string, number>();
   private structures: WorldStructure[] = [];
   private escapeSites: EscapeSite[] = [];
   private particles: Particle[] = [];
   private floatingTexts: FloatingText[] = [];
+  private claimedMissions: string[] = [];
+  private visitedZones: ZoneId[] = [];
+  private openChestId: string | null = null;
+
   private radioWreckGiven = 0;
   private shipSalvageDay = 0;
   private shadowSpawnTimer = 26;
@@ -163,6 +246,12 @@ export class IslaCuervoGame {
     resourcesGathered: 0,
     creaturesDefeated: 0,
     itemsCrafted: 0,
+    housesBuilt: 0,
+    chestsBuilt: 0,
+    upgradesMade: 0,
+    villagersRecruited: 0,
+    fishCaught: 0,
+    zonesVisited: 1,
   };
 
   private activeTarget: ActionTarget | null = null;
@@ -170,7 +259,6 @@ export class IslaCuervoGame {
   private hasSave = false;
   private idCounter = 1;
 
-  // Pre-generated rain drops for smooth weather visuals
   private rainDrops: { x: number; y: number; len: number; speed: number }[] = [];
   private footprints: { x: number; y: number; angle: number; life: number }[] = [];
   private footprintAccum = 0;
@@ -178,20 +266,24 @@ export class IslaCuervoGame {
 
   constructor(canvas: HTMLCanvasElement, onSnapshot: (snap: GameSnapshot) => void) {
     this.canvas = canvas;
-    const context = canvas.getContext('2d');
+    // alpha: false dramatically improves compositor throughput on Smart TVs / Android TV
+    const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw new Error('Canvas 2D no disponible');
     this.ctx = context;
     this.onSnapshot = onSnapshot;
 
+    this.settings = loadSettings();
+    this.audio.setVolumes(this.settings.masterVolume, this.settings.sfxVolume, this.settings.ambienceVolume);
+
     const terrainAssets = bakeRealisticTerrain();
     this.renderer = new RealisticRenderer(terrainAssets);
 
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 95; i++) {
       this.rainDrops.push({
         x: Math.random(),
         y: Math.random(),
         len: 12 + Math.random() * 14,
-        speed: 0.75 + Math.random() * 0.55,
+        speed: 0.78 + Math.random() * 0.52,
       });
     }
 
@@ -201,7 +293,9 @@ export class IslaCuervoGame {
     this.handleResize();
     this.emitSnapshot();
 
-    this.lastFrame = performance.now();
+    const now = performance.now();
+    this.lastFrame = now;
+    this.lastLogicFrame = now;
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -224,6 +318,73 @@ export class IslaCuervoGame {
     }
   }
 
+  private createInitialVillagers(): Villager[] {
+    return [
+      {
+        id: 'v_rescue_1',
+        name: 'Lucía',
+        role: 'recolector',
+        homeStructureId: '',
+        x: 3460,
+        y: 3440,
+        vx: 0,
+        vy: 0,
+        facing: Math.PI,
+        walkCycle: 0,
+        taskTimer: 16,
+        actionCooldown: 0,
+        hp: 100,
+        maxHp: 100,
+        colorCoat: VILLAGER_ROLE_COATS.recolector,
+        skinTone: VILLAGER_SKIN_TONES[0],
+        speech: '¡Por aquí!',
+        speechTimer: 4,
+        rescued: false,
+      },
+      {
+        id: 'v_rescue_2',
+        name: 'Tomás',
+        role: 'cazador',
+        homeStructureId: '',
+        x: 2560,
+        y: 2540,
+        vx: 0,
+        vy: 0,
+        facing: Math.PI / 2,
+        walkCycle: 0,
+        taskTimer: 18,
+        actionCooldown: 0,
+        hp: 100,
+        maxHp: 100,
+        colorCoat: VILLAGER_ROLE_COATS.cazador,
+        skinTone: VILLAGER_SKIN_TONES[1],
+        speech: '¡Ayuda!',
+        speechTimer: 4,
+        rescued: false,
+      },
+      {
+        id: 'v_rescue_3',
+        name: 'Elena',
+        role: 'medico',
+        homeStructureId: '',
+        x: 1860,
+        y: 2440,
+        vx: 0,
+        vy: 0,
+        facing: 0,
+        walkCycle: 0,
+        taskTimer: 22,
+        actionCooldown: 0,
+        hp: 100,
+        maxHp: 100,
+        colorCoat: VILLAGER_ROLE_COATS.medico,
+        skinTone: VILLAGER_SKIN_TONES[3],
+        speech: 'Las ruinas...',
+        speechTimer: 4,
+        rescued: false,
+      },
+    ];
+  }
 
   private initFreshWorldState() {
     const initial = generateInitialWorld();
@@ -231,11 +392,16 @@ export class IslaCuervoGame {
     this.creatures = initial.creatures;
     this.escapeSites = initial.escapeSites;
     this.groundDrops = initial.groundDrops;
+    this.villagers = this.createInitialVillagers();
+    this.projectiles = [];
+    this.deathBags = [];
     this.structures = [];
     this.particles = [];
     this.floatingTexts = [];
     this.footprints = [];
     this.dropCooldowns.clear();
+    this.claimedMissions = [];
+    this.openChestId = null;
     this.radioWreckGiven = 0;
     this.shipSalvageDay = 0;
 
@@ -253,26 +419,38 @@ export class IslaCuervoGame {
     this.pFacing = -Math.PI / 2;
     this.scarfTrail = Array.from({ length: 6 }, () => ({ x: SPAWN_X, y: SPAWN_Y }));
 
-    this.health = 92;
-    this.energy = 90;
-    this.hunger = 86;
-    this.thirst = 82;
-    this.sanity = 88;
+    this.health = 94;
+    this.energy = 92;
+    this.hunger = 88;
+    this.thirst = 85;
+    this.sanity = 90;
     this.temperature = 'Óptima';
-    this.hasBackpack = false;
+    this.backpackLevel = 0;
+    this.armorTier = 0;
+    this.hasHelmet = false;
+    this.gearLevels = defaultGearLevels();
     this.equipped = 'mano';
     this.injuries = ['Rasguño leve en el hombro'];
 
+    const startZone = zoneAt(SPAWN_X, SPAWN_Y);
+    this.visitedZones = [startZone];
+
     this.inventory = [
-      { id: this.nextId('i'), name: 'Coco', quantity: 1, unitWeightKg: 0.75, category: 'Comida y agua', condition: 'Fresco' },
-      { id: this.nextId('i'), name: 'Agua dulce', quantity: 1, unitWeightKg: 0.7, category: 'Comida y agua', condition: 'Fresco' },
-      { id: this.nextId('i'), name: 'Madera', quantity: 2, unitWeightKg: 0.8, category: 'Materiales', condition: 'Fresco' },
+      { id: this.nextId('i'), name: 'Coco', quantity: 2, unitWeightKg: 0.65, category: 'Comida y agua', condition: 'Fresco' },
+      { id: this.nextId('i'), name: 'Agua dulce', quantity: 2, unitWeightKg: 0.6, category: 'Comida y agua', condition: 'Fresco' },
+      { id: this.nextId('i'), name: 'Madera', quantity: 3, unitWeightKg: 0.7, category: 'Materiales', condition: 'Fresco' },
     ];
 
     this.stats = {
       resourcesGathered: 0,
       creaturesDefeated: 0,
       itemsCrafted: 0,
+      housesBuilt: 0,
+      chestsBuilt: 0,
+      upgradesMade: 0,
+      villagersRecruited: 0,
+      fishCaught: 0,
+      zonesVisited: 1,
     };
     this.endTitle = undefined;
     this.endSummary = undefined;
@@ -284,7 +462,7 @@ export class IslaCuervoGame {
     this.audio.playUiClick();
     this.initFreshWorldState();
     this.status = 'playing';
-    this.showToast('Recoge restos con [E] · Esquiva ataques con [Q]');
+    this.showToast('Explora la isla, construye casas y reclama misiones');
     this.saveState();
     this.emitSnapshot();
   }
@@ -311,8 +489,11 @@ export class IslaCuervoGame {
       this.hunger = s.hunger;
       this.thirst = s.thirst;
       this.sanity = s.sanity;
-      this.hasBackpack = s.hasBackpack;
-      this.equipped = s.equipped;
+      this.backpackLevel = typeof s.backpackLevel === 'number' ? s.backpackLevel : s.hasBackpack ? 1 : 0;
+      this.armorTier = s.armorTier ?? 0;
+      this.hasHelmet = Boolean(s.hasHelmet);
+      this.gearLevels = { ...defaultGearLevels(), ...(s.gearLevels ?? {}), mochila: this.backpackLevel };
+      this.equipped = s.equipped || 'mano';
       this.injuries = s.injuries || [];
       this.inventory = s.inventory || [];
       this.structures = s.structures || [];
@@ -320,8 +501,26 @@ export class IslaCuervoGame {
       this.resources = s.resources || [];
       this.creatures = s.creatures || [];
       this.groundDrops = s.groundDrops || [];
-      this.stats = s.stats || { resourcesGathered: 0, creaturesDefeated: 0, itemsCrafted: 0 };
+      this.villagers = s.villagers && s.villagers.length > 0 ? s.villagers : this.createInitialVillagers();
+      this.deathBags = s.deathBags || [];
+      this.claimedMissions = s.claimedMissions || [];
+      this.visitedZones = s.visitedZones || [zoneAt(this.px, this.py)];
+      this.projectiles = [];
+      this.openChestId = null;
+
+      this.stats = {
+        resourcesGathered: s.stats?.resourcesGathered ?? 0,
+        creaturesDefeated: s.stats?.creaturesDefeated ?? 0,
+        itemsCrafted: s.stats?.itemsCrafted ?? 0,
+        housesBuilt: s.stats?.housesBuilt ?? this.getHouseCount(),
+        chestsBuilt: s.stats?.chestsBuilt ?? this.structures.filter((st) => st.kind === 'chest').length,
+        upgradesMade: s.stats?.upgradesMade ?? 0,
+        villagersRecruited: s.stats?.villagersRecruited ?? this.villagers.filter((v) => v.rescued).length,
+        fishCaught: s.stats?.fishCaught ?? 0,
+        zonesVisited: this.visitedZones.length,
+      };
       this.radioWreckGiven = s.radioWreckGiven || 0;
+      this.shipSalvageDay = s.shipSalvageDay || 0;
       this.status = 'playing';
       this.audio.enableOnGesture();
       this.audio.playUiClick();
@@ -333,8 +532,24 @@ export class IslaCuervoGame {
     }
   }
 
+  public applySettings(next: GameSettings) {
+    this.settings = {
+      ...next,
+      keyBindings: { ...next.keyBindings },
+    };
+    saveSettings(this.settings);
+    this.audio.setVolumes(this.settings.masterVolume, this.settings.sfxVolume, this.settings.ambienceVolume);
+    this.handleResize();
+    this.emitSnapshot();
+  }
+
+  public playTestSound() {
+    this.audio.enableOnGesture();
+    this.audio.playMissionComplete();
+  }
+
   private saveState() {
-    if (this.status !== 'playing' && this.status !== 'paused') return;
+    if (this.status !== 'playing' && this.status !== 'paused' && this.status !== 'dead') return;
     try {
       const payload: SavedState = {
         day: this.day,
@@ -348,7 +563,11 @@ export class IslaCuervoGame {
         hunger: this.hunger,
         thirst: this.thirst,
         sanity: this.sanity,
-        hasBackpack: this.hasBackpack,
+        hasBackpack: this.backpackLevel > 0,
+        backpackLevel: this.backpackLevel,
+        armorTier: this.armorTier,
+        hasHelmet: this.hasHelmet,
+        gearLevels: { ...this.gearLevels },
         equipped: this.equipped,
         injuries: this.injuries,
         inventory: this.inventory,
@@ -357,8 +576,13 @@ export class IslaCuervoGame {
         resources: this.resources,
         creatures: this.creatures,
         groundDrops: this.groundDrops,
-        stats: this.stats,
+        villagers: this.villagers,
+        deathBags: this.deathBags,
+        claimedMissions: this.claimedMissions,
+        visitedZones: this.visitedZones,
+        stats: { ...this.stats },
         radioWreckGiven: this.radioWreckGiven,
+        shipSalvageDay: this.shipSalvageDay,
       };
       window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       this.hasSave = true;
@@ -376,6 +600,49 @@ export class IslaCuervoGame {
     }
     this.hasSave = false;
     this.savedDay = undefined;
+  }
+
+  public respawn() {
+    if (this.status !== 'dead') return;
+    // Find nearest house or big_house, otherwise Campamento
+    let rx = CAMP_X;
+    let ry = CAMP_Y;
+    let bestD = Infinity;
+    for (const st of this.structures) {
+      if (st.kind === 'house' || st.kind === 'big_house') {
+        const d = Math.hypot(st.x - this.px, st.y - this.py);
+        if (d < bestD) {
+          bestD = d;
+          rx = st.x;
+          ry = st.y + 68;
+        }
+      }
+    }
+    this.px = rx;
+    this.py = ry;
+    this.camX = rx;
+    this.camY = ry;
+    this.health = 85;
+    this.energy = 90;
+    this.hunger = 80;
+    this.thirst = 80;
+    this.sanity = 80;
+    this.injuries = [];
+    this.hurtFlash = 0;
+    this.equipped = 'mano';
+    this.status = 'playing';
+    this.openChestId = null;
+    this.endTitle = undefined;
+    this.endSummary = undefined;
+    this.audio.enableOnGesture();
+    this.audio.playPickup();
+    this.showToast(
+      this.deathBags.length > 0
+        ? 'Sigue el haz dorado para recuperar todas tus cosas'
+        : 'Reapareciste a salvo en tu campamento',
+    );
+    this.saveState();
+    this.emitSnapshot();
   }
 
   public setPaused(paused: boolean) {
@@ -405,7 +672,7 @@ export class IslaCuervoGame {
     for (const st of this.structures) {
       if (st.kind === 'campfire' && st.fuel > 0) {
         const d = Math.hypot(st.x - this.px, st.y - this.py);
-        fireProx = Math.max(fireProx, Math.max(0, 1 - d / 320));
+        fireProx = Math.max(fireProx, Math.max(0, 1 - d / 340));
       }
     }
     const z = zoneAt(this.px, this.py);
@@ -429,16 +696,17 @@ export class IslaCuervoGame {
 
   public triggerDash() {
     if (this.status !== 'playing' || this.dashCooldown > 0 || this.dashTimer > 0) return;
-    if (this.energy < 12) {
+    if (this.energy < 11) {
       this.showToast('Sin energía suficiente para esquivar');
       return;
     }
+    const kb = this.settings.keyBindings;
     let dx = this.touchMoveX;
     let dy = this.touchMoveY;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) dy -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) dy += 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) dx -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) dx += 1;
+    if (this.keys.has(kb.moveUp) || this.keys.has('ArrowUp')) dy -= 1;
+    if (this.keys.has(kb.moveDown) || this.keys.has('ArrowDown')) dy += 1;
+    if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) dx -= 1;
+    if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) dx += 1;
     const len = Math.hypot(dx, dy);
     if (len > 0.1) {
       this.dashDirX = dx / len;
@@ -449,9 +717,9 @@ export class IslaCuervoGame {
       this.dashDirY = Math.sin(this.pFacing);
     }
     this.dashTimer = this.dashDuration;
-    this.dashCooldown = 0.72;
-    this.energy = Math.max(0, this.energy - 12);
-    this.spawnParticles(this.px, this.py + 8, '#cfc1a3', 9);
+    this.dashCooldown = 0.7;
+    this.energy = Math.max(0, this.energy - 11);
+    this.spawnParticles(this.px, this.py + 8, '#cfc1a3', 8);
     this.audio.playDash();
   }
 
@@ -470,16 +738,20 @@ export class IslaCuervoGame {
       this.showToast('Necesitas fabricar un Hacha primitiva');
       return;
     }
+    if (tool === 'pico' && this.countItem('Pico de hueso') <= 0) {
+      this.showToast('Necesitas fabricar un Pico de hueso');
+      return;
+    }
     if (tool === 'lanza' && this.countItem('Lanza') <= 0) {
       this.showToast('Necesitas fabricar una Lanza');
       return;
     }
-    if (tool === 'antorcha' && this.countItem('Antorcha') <= 0) {
-      this.showToast('Necesitas fabricar una Antorcha');
+    if (tool === 'arco' && this.countItem('Arco de caza') <= 0) {
+      this.showToast('Necesitas fabricar un Arco de caza');
       return;
     }
-    if (tool === 'pico' && this.countItem('Pico de hueso') <= 0) {
-      this.showToast('No llevas un Pico');
+    if (tool === 'antorcha' && this.countItem('Antorcha') <= 0) {
+      this.showToast('Necesitas fabricar una Antorcha');
       return;
     }
     this.equipped = tool;
@@ -489,12 +761,19 @@ export class IslaCuervoGame {
 
   public quickUseFoodOrMed() {
     const priority = [
+      'Poción de vida',
       'Antiséptico',
       'Vendaje',
+      'Poción de vigor',
       'Infusión herbal',
+      'Carne estofada',
+      'Ensalada tropical',
       'Sopa de setas',
       'Pescado asado',
       'Carne ahumada',
+      'Manzana',
+      'Plátano',
+      'Zanahoria',
       'Coco',
       'Agua dulce',
       'Almeja',
@@ -509,15 +788,16 @@ export class IslaCuervoGame {
         return;
       }
     }
-    this.showToast('No llevas comida, agua ni vendajes');
+    this.showToast('No llevas comida, agua ni medicinas');
   }
 
   public sleep() {
     if (this.status !== 'playing') return;
-    const nearShelter = this.isNearStructure('shelter', 110);
-    const nearFire = this.isNearActiveCampfire(140);
-    if (!nearShelter && !nearFire) {
-      this.showToast('Acércate a un Refugio o una Fogata encendida para dormir');
+    const nearHouse = this.isNearStructure('house', 140) || this.isNearStructure('big_house', 160);
+    const nearShelter = this.isNearStructure('shelter', 115);
+    const nearFire = this.isNearActiveCampfire(145);
+    if (!nearHouse && !nearShelter && !nearFire) {
+      this.showToast('Acércate a una Casa, Refugio o Fogata encendida para dormir');
       return;
     }
     this.minutes += 6 * 60;
@@ -525,14 +805,16 @@ export class IslaCuervoGame {
       this.minutes -= 24 * 60;
       this.day += 1;
     }
-    const heal = nearShelter ? 28 : 14;
+    const heal = nearHouse ? 46 : nearShelter ? 30 : 16;
     this.health = Math.min(100, this.health + heal);
-    this.energy = Math.min(100, this.energy + 62);
-    this.sanity = Math.min(100, this.sanity + (nearShelter ? 26 : 16));
-    this.hunger = Math.max(5, this.hunger - 12);
-    this.thirst = Math.max(5, this.thirst - 14);
-    this.addFloat(this.px, this.py - 32, `+${heal} Salud · +62 Energía`, '#8fd19e');
-    this.showToast(nearShelter ? 'Descansaste bajo el refugio (+6 h)' : 'Dormiste junto a la fogata (+6 h)');
+    this.energy = Math.min(100, this.energy + (nearHouse ? 85 : 65));
+    this.sanity = Math.min(100, this.sanity + (nearHouse ? 38 : nearShelter ? 26 : 16));
+    this.hunger = Math.max(5, this.hunger - 11);
+    this.thirst = Math.max(5, this.thirst - 13);
+    this.addFloat(this.px, this.py - 32, `+${heal} Salud · Descanso`, '#8fd19e');
+    this.showToast(
+      nearHouse ? 'Dormiste en tu casa (+6 h)' : nearShelter ? 'Descansaste bajo el refugio (+6 h)' : 'Dormiste junto a la fogata (+6 h)',
+    );
     this.audio.playCraft();
     this.saveState();
     this.emitSnapshot();
@@ -544,13 +826,29 @@ export class IslaCuervoGame {
 
     if (item.name === 'Hacha primitiva') {
       this.equipped = 'hacha';
-      this.showToast('Hacha primitiva equipada');
+      this.audio.playEquip();
+      this.showToast('Hacha equipada');
+      this.emitSnapshot();
+      return;
+    }
+    if (item.name === 'Pico de hueso') {
+      this.equipped = 'pico';
+      this.audio.playEquip();
+      this.showToast('Pico equipado');
       this.emitSnapshot();
       return;
     }
     if (item.name === 'Lanza') {
       this.equipped = 'lanza';
+      this.audio.playEquip();
       this.showToast('Lanza equipada');
+      this.emitSnapshot();
+      return;
+    }
+    if (item.name === 'Arco de caza') {
+      this.equipped = 'arco';
+      this.audio.playEquip();
+      this.showToast('Arco de caza equipado');
       this.emitSnapshot();
       return;
     }
@@ -561,10 +859,31 @@ export class IslaCuervoGame {
       this.emitSnapshot();
       return;
     }
-    if (item.name === 'Pico de hueso') {
-      this.equipped = 'pico';
+    if (item.name === 'Armadura de cuero') {
+      this.armorTier = Math.max(this.armorTier, 1);
       this.audio.playEquip();
-      this.showToast('Pico de hueso equipado');
+      this.showToast('Armadura de cuero puesta (-25% daño)');
+      this.emitSnapshot();
+      return;
+    }
+    if (item.name === 'Armadura de hueso') {
+      this.armorTier = Math.max(this.armorTier, 2);
+      this.audio.playEquip();
+      this.showToast('Armadura de hueso puesta (-44% daño)');
+      this.emitSnapshot();
+      return;
+    }
+    if (item.name === 'Armadura de hierro') {
+      this.armorTier = Math.max(this.armorTier, 3);
+      this.audio.playEquip();
+      this.showToast('Armadura de hierro puesta (-62% daño)');
+      this.emitSnapshot();
+      return;
+    }
+    if (item.name === 'Casco de explorador') {
+      this.hasHelmet = true;
+      this.audio.playEquip();
+      this.showToast('Casco de explorador equipado');
       this.emitSnapshot();
       return;
     }
@@ -576,110 +895,161 @@ export class IslaCuervoGame {
       this.addFloat(this.px, this.py - 28, '¡Podrido! -12 Salud', '#e06b5c');
       this.audio.playHurt();
       this.consumeInventoryItem(item.name, 1);
+      this.checkDeath();
       this.emitSnapshot();
       return;
     }
 
-    if (item.name === 'Coco') {
-      this.hunger = Math.min(100, this.hunger + 16);
-      this.thirst = Math.min(100, this.thirst + 18);
-      this.energy = Math.min(100, this.energy + 8);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+16 Hambre · +18 Sed', '#8fd19e');
-      this.audio.playEat();
-    } else if (item.name === 'Agua dulce') {
-      this.thirst = Math.min(100, this.thirst + 34);
-      this.energy = Math.min(100, this.energy + 6);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+34 Sed', '#7db6db');
-      this.audio.playDrink();
-    } else if (item.name === 'Bayas rojas') {
-      this.hunger = Math.min(100, this.hunger + 12);
-      this.thirst = Math.min(100, this.thirst + 7);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+12 Hambre', '#d98a36');
-      this.audio.playEat();
-    } else if (item.name === 'Bayas negras') {
-      this.health = Math.max(0, this.health - 15);
-      this.sanity = Math.max(0, this.sanity - 10);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '¡Tóxicas! -15 Salud', '#e06b5c');
-      this.audio.playHurt();
-    } else if (item.name === 'Carne cruda') {
-      this.hunger = Math.min(100, this.hunger + 22);
-      this.health = Math.max(0, this.health - 6);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+22 Hambre · -6 Salud', '#d98a36');
-      this.audio.playEat();
-    } else if (item.name === 'Carne ahumada') {
-      this.hunger = Math.min(100, this.hunger + 40);
-      this.energy = Math.min(100, this.energy + 18);
-      this.sanity = Math.min(100, this.sanity + 6);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+40 Hambre · +18 Energía', '#8fd19e');
-      this.audio.playEat();
-    } else if (item.name === 'Cangrejo') {
-      this.hunger = Math.min(100, this.hunger + 18);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+18 Hambre', '#d98a36');
-      this.audio.playEat();
-    } else if (item.name === 'Vendaje') {
-      this.health = Math.min(100, this.health + 24);
-      this.injuries = [];
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+24 Salud · Herida cerrada', '#8fd19e');
-      this.audio.playCraft();
-    } else if (item.name === 'Infusión herbal') {
-      this.health = Math.min(100, this.health + 18);
-      this.sanity = Math.min(100, this.sanity + 22);
-      this.thirst = Math.min(100, this.thirst + 22);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+18 Salud · +22 Cordura', '#8fd19e');
-      this.audio.playDrink();
-    } else if (item.name === 'Antiséptico') {
-      this.health = Math.min(100, this.health + 38);
-      this.sanity = Math.min(100, this.sanity + 12);
-      this.injuries = [];
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+38 Salud · Heridas curadas', '#7fd196');
-      this.audio.playCraft();
-    } else if (item.name === 'Pescado fresco') {
-      this.hunger = Math.min(100, this.hunger + 20);
-      this.thirst = Math.min(100, this.thirst + 4);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+20 Hambre', '#d98a36');
-      this.audio.playEat();
-    } else if (item.name === 'Pescado asado') {
-      this.hunger = Math.min(100, this.hunger + 36);
-      this.energy = Math.min(100, this.energy + 20);
-      this.sanity = Math.min(100, this.sanity + 8);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+36 Hambre · +20 Energía', '#8fd19e');
-      this.audio.playEat();
-    } else if (item.name === 'Almeja') {
-      this.hunger = Math.min(100, this.hunger + 11);
-      this.thirst = Math.min(100, this.thirst + 6);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+11 Hambre · +6 Sed', '#7db6db');
-      this.audio.playEat();
-    } else if (item.name === 'Seta silvestre') {
-      this.hunger = Math.min(100, this.hunger + 10);
-      this.energy = Math.min(100, this.energy + 6);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+10 Hambre', '#d98a36');
-      this.audio.playEat();
-    } else if (item.name === 'Sopa de setas') {
-      this.hunger = Math.min(100, this.hunger + 28);
-      this.thirst = Math.min(100, this.thirst + 26);
-      this.health = Math.min(100, this.health + 12);
-      this.sanity = Math.min(100, this.sanity + 12);
-      this.consumeInventoryItem(item.name, 1);
-      this.addFloat(this.px, this.py - 28, '+28 HAM · +26 SED · +12 SAL', '#8fd19e');
-      this.audio.playDrink();
-    } else {
-      this.showToast(`${item.name}: material para crafteo o escape`);
+    switch (item.name) {
+      case 'Coco':
+        this.hunger = Math.min(100, this.hunger + 16);
+        this.thirst = Math.min(100, this.thirst + 18);
+        this.energy = Math.min(100, this.energy + 8);
+        this.addFloat(this.px, this.py - 28, '+16 HAM · +18 SED', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Manzana':
+        this.hunger = Math.min(100, this.hunger + 14);
+        this.thirst = Math.min(100, this.thirst + 10);
+        this.energy = Math.min(100, this.energy + 8);
+        this.addFloat(this.px, this.py - 28, '+14 HAM · +10 SED', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Plátano':
+        this.hunger = Math.min(100, this.hunger + 16);
+        this.energy = Math.min(100, this.energy + 18);
+        this.addFloat(this.px, this.py - 28, '+16 HAM · +18 EN', '#f2c779');
+        this.audio.playEat();
+        break;
+      case 'Zanahoria':
+        this.hunger = Math.min(100, this.hunger + 15);
+        this.health = Math.min(100, this.health + 5);
+        this.addFloat(this.px, this.py - 28, '+15 HAM · +5 SAL', '#eb9c52');
+        this.audio.playEat();
+        break;
+      case 'Agua dulce':
+        this.thirst = Math.min(100, this.thirst + 34);
+        this.energy = Math.min(100, this.energy + 6);
+        this.addFloat(this.px, this.py - 28, '+34 SED', '#7db6db');
+        this.audio.playDrink();
+        break;
+      case 'Bayas rojas':
+        this.hunger = Math.min(100, this.hunger + 12);
+        this.thirst = Math.min(100, this.thirst + 7);
+        this.addFloat(this.px, this.py - 28, '+12 HAM', '#d98a36');
+        this.audio.playEat();
+        break;
+      case 'Bayas negras':
+        this.health = Math.max(0, this.health - 15);
+        this.sanity = Math.max(0, this.sanity - 10);
+        this.addFloat(this.px, this.py - 28, '¡Tóxicas! -15 SAL', '#e06b5c');
+        this.audio.playHurt();
+        break;
+      case 'Carne cruda':
+        this.hunger = Math.min(100, this.hunger + 22);
+        this.health = Math.max(0, this.health - 6);
+        this.addFloat(this.px, this.py - 28, '+22 HAM · -6 SAL', '#d98a36');
+        this.audio.playEat();
+        break;
+      case 'Carne ahumada':
+        this.hunger = Math.min(100, this.hunger + 40);
+        this.energy = Math.min(100, this.energy + 18);
+        this.sanity = Math.min(100, this.sanity + 6);
+        this.addFloat(this.px, this.py - 28, '+40 HAM · +18 EN', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Carne estofada':
+        this.hunger = Math.min(100, this.hunger + 55);
+        this.thirst = Math.min(100, this.thirst + 25);
+        this.energy = Math.min(100, this.energy + 25);
+        this.health = Math.min(100, this.health + 15);
+        this.addFloat(this.px, this.py - 28, '+55 HAM · +25 SED · +15 SAL', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Ensalada tropical':
+        this.hunger = Math.min(100, this.hunger + 26);
+        this.thirst = Math.min(100, this.thirst + 22);
+        this.energy = Math.min(100, this.energy + 18);
+        this.sanity = Math.min(100, this.sanity + 14);
+        this.addFloat(this.px, this.py - 28, '+26 HAM · +22 SED · +14 COR', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Cangrejo':
+        this.hunger = Math.min(100, this.hunger + 18);
+        this.addFloat(this.px, this.py - 28, '+18 HAM', '#d98a36');
+        this.audio.playEat();
+        break;
+      case 'Pescado fresco':
+        this.hunger = Math.min(100, this.hunger + 20);
+        this.thirst = Math.min(100, this.thirst + 4);
+        this.addFloat(this.px, this.py - 28, '+20 HAM', '#d98a36');
+        this.audio.playEat();
+        break;
+      case 'Pescado asado':
+        this.hunger = Math.min(100, this.hunger + 38);
+        this.energy = Math.min(100, this.energy + 22);
+        this.sanity = Math.min(100, this.sanity + 10);
+        this.addFloat(this.px, this.py - 28, '+38 HAM · +22 EN', '#8fd19e');
+        this.audio.playEat();
+        break;
+      case 'Almeja':
+        this.hunger = Math.min(100, this.hunger + 11);
+        this.thirst = Math.min(100, this.thirst + 6);
+        this.addFloat(this.px, this.py - 28, '+11 HAM · +6 SED', '#7db6db');
+        this.audio.playEat();
+        break;
+      case 'Seta silvestre':
+        this.hunger = Math.min(100, this.hunger + 10);
+        this.energy = Math.min(100, this.energy + 6);
+        this.addFloat(this.px, this.py - 28, '+10 HAM', '#d98a36');
+        this.audio.playEat();
+        break;
+      case 'Sopa de setas':
+        this.hunger = Math.min(100, this.hunger + 28);
+        this.thirst = Math.min(100, this.thirst + 26);
+        this.health = Math.min(100, this.health + 12);
+        this.sanity = Math.min(100, this.sanity + 12);
+        this.addFloat(this.px, this.py - 28, '+28 HAM · +26 SED · +12 SAL', '#8fd19e');
+        this.audio.playDrink();
+        break;
+      case 'Vendaje':
+        this.health = Math.min(100, this.health + 26);
+        this.injuries = [];
+        this.addFloat(this.px, this.py - 28, '+26 SAL · Herida cerrada', '#8fd19e');
+        this.audio.playCraft();
+        break;
+      case 'Infusión herbal':
+        this.health = Math.min(100, this.health + 20);
+        this.sanity = Math.min(100, this.sanity + 24);
+        this.thirst = Math.min(100, this.thirst + 22);
+        this.addFloat(this.px, this.py - 28, '+20 SAL · +24 COR', '#8fd19e');
+        this.audio.playDrink();
+        break;
+      case 'Antiséptico':
+        this.health = Math.min(100, this.health + 40);
+        this.sanity = Math.min(100, this.sanity + 12);
+        this.injuries = [];
+        this.addFloat(this.px, this.py - 28, '+40 SAL · Heridas curadas', '#7fd196');
+        this.audio.playCraft();
+        break;
+      case 'Poción de vida':
+        this.health = Math.min(100, this.health + 75);
+        this.injuries = [];
+        this.addFloat(this.px, this.py - 28, '+75 Salud · ¡Curado!', '#6de08d');
+        this.audio.playUpgrade();
+        break;
+      case 'Poción de vigor':
+        this.energy = Math.min(100, this.energy + 85);
+        this.sanity = Math.min(100, this.sanity + 35);
+        this.addFloat(this.px, this.py - 28, '+85 Energía · +35 Cordura', '#7ac7f0');
+        this.audio.playUpgrade();
+        break;
+      default:
+        this.showToast(`${item.name}: material para crafteo, mejoras o escape`);
+        return;
     }
 
+    this.consumeInventoryItem(item.name, 1);
     this.checkDeath();
     this.emitSnapshot();
   }
@@ -714,11 +1084,11 @@ export class IslaCuervoGame {
   public craftRecipe(recipeId: string): boolean {
     const recipe = RECIPES.find((r) => r.id === recipeId);
     if (!recipe) return false;
-    if (recipe.unlockBackpack && this.hasBackpack) {
-      this.showToast('Ya llevas puesta la Mochila de fibra');
+    if (recipe.unlockBackpack && this.backpackLevel > 0) {
+      this.showToast('Ya tienes mochila. Mejórala en el panel Mejoras.');
       return false;
     }
-    if (recipe.requiresCampfire && !this.isNearActiveCampfire(140)) {
+    if (recipe.requiresCampfire && !this.isNearActiveCampfire(145)) {
       this.showToast('Necesitas estar junto a una fogata encendida');
       return false;
     }
@@ -740,42 +1110,71 @@ export class IslaCuervoGame {
     this.stats.itemsCrafted += 1;
 
     if (recipe.unlockBackpack) {
-      this.hasBackpack = true;
-      this.addFloat(this.px, this.py - 32, 'Carga máxima: 23 kg', '#8fd19e');
-      this.showToast('Mochila de fibra equipada (+8 kg)');
+      this.backpackLevel = 1;
+      this.gearLevels.mochila = 1;
+      this.addFloat(this.px, this.py - 32, `Carga máx.: ${BACKPACK_MAX_WEIGHT[1]} kg`, '#8fd19e');
+      this.showToast(`Mochila de fibra equipada (${BACKPACK_MAX_WEIGHT[1]} kg)`);
     } else if (recipe.structureKind) {
-      const sx = this.px + Math.cos(this.pFacing) * 52;
-      const sy = this.py + Math.sin(this.pFacing) * 52;
+      const dist = recipe.structureKind === 'house' || recipe.structureKind === 'big_house' ? 76 : 56;
+      const sx = this.px + Math.cos(this.pFacing) * dist;
+      const sy = this.py + Math.sin(this.pFacing) * dist;
+      const stId = this.nextId('st');
+      const chestIdx = this.structures.filter((s) => s.kind === 'chest').length + 1;
+      const houseIdx = this.getHouseCount() + 1;
       this.structures.push({
-        id: this.nextId('st'),
+        id: stId,
         kind: recipe.structureKind,
         x: sx,
         y: sy,
-        radius: recipe.structureKind === 'campfire' ? 24 : recipe.structureKind === 'trap' ? 20 : 42,
+        radius:
+          recipe.structureKind === 'big_house'
+            ? 56
+            : recipe.structureKind === 'house'
+              ? 46
+              : recipe.structureKind === 'campfire'
+                ? 24
+                : recipe.structureKind === 'chest'
+                  ? 26
+                  : recipe.structureKind === 'garden'
+                    ? 34
+                    : recipe.structureKind === 'trap'
+                      ? 20
+                      : 42,
         fuel: 100,
         trapTimer: recipe.structureKind === 'trap' ? 28 : undefined,
         trapCaught: recipe.structureKind === 'trap' ? false : undefined,
+        gardenTimer: recipe.structureKind === 'garden' ? 35 : undefined,
+        gardenReady: recipe.structureKind === 'garden' ? false : undefined,
+        chestItems: recipe.structureKind === 'chest' ? [] : undefined,
+        label:
+          recipe.structureKind === 'chest'
+            ? `Cofre #${chestIdx}`
+            : recipe.structureKind === 'house'
+              ? `Casa #${houseIdx}`
+              : recipe.structureKind === 'big_house'
+                ? `Cabaña grande #${houseIdx}`
+                : undefined,
       });
-      this.spawnParticles(
-        sx,
-        sy,
-        recipe.structureKind === 'campfire' ? '#e8963c' : recipe.structureKind === 'trap' ? '#c9b48d' : '#a98558',
-        14,
-      );
-      const floatMsg =
-        recipe.structureKind === 'campfire'
-          ? 'Fogata colocada'
-          : recipe.structureKind === 'trap'
-            ? 'Trampa armada'
-            : 'Refugio levantado';
-      this.addFloat(sx, sy - 26, floatMsg, '#e8c17d');
-      this.showToast(
-        recipe.structureKind === 'campfire'
-          ? 'Fogata encendida: calor, luz y cocina cerca'
-          : recipe.structureKind === 'trap'
-            ? 'Trampa lista: volverá a llenarse con presas pronto'
-            : 'Refugio construido: te protege de la lluvia y permite dormir',
-      );
+
+      if (recipe.structureKind === 'house' || recipe.structureKind === 'big_house') {
+        this.stats.housesBuilt += 1;
+      }
+      if (recipe.structureKind === 'chest') {
+        this.stats.chestsBuilt += 1;
+      }
+
+      this.spawnParticles(sx, sy, '#e8b66c', 16);
+      const msgs: Record<WorldStructure['kind'], string> = {
+        campfire: 'Fogata encendida: calor, cocina y fundición cerca',
+        trap: 'Trampa lista: volverá a llenarse pronto',
+        shelter: 'Refugio construido: te protege y permite dormir',
+        chest: 'Cofre colocado: guarda hasta 80 kg de objetos',
+        house: '¡Casa construida! (+1 capacidad de aldeano y reaparición)',
+        big_house: '¡Cabaña grande construida! (+2 capacidad de aldeano)',
+        garden: '¡Huerto listo! Producirá cultivos automáticamente',
+      };
+      this.addFloat(sx, sy - 30, recipe.name, '#e8c17d');
+      this.showToast(msgs[recipe.structureKind]);
     } else if (recipe.resultItem) {
       const added = this.addItem(
         recipe.resultItem.name,
@@ -786,14 +1185,22 @@ export class IslaCuervoGame {
       );
       if (!added) {
         this.spawnDrop(this.px, this.py, recipe.resultItem.name, recipe.resultItem.quantity);
-        this.showToast(`Inventario lleno: ${recipe.resultItem.name} cayó al suelo`);
+        this.showToast(`Mochila llena: ${recipe.resultItem.name} cayó al suelo`);
       } else {
         this.addFloat(this.px, this.py - 30, `+${recipe.resultItem.quantity} ${recipe.resultItem.name}`, '#e8c17d');
         this.showToast(`Fabricaste ${recipe.resultItem.name}`);
       }
+      if (recipe.armorTier) {
+        this.armorTier = Math.max(this.armorTier, recipe.armorTier);
+        this.showToast(`${recipe.resultItem.name} equipada automáticamente`);
+      }
+      if (recipe.unlockHelmet) {
+        this.hasHelmet = true;
+      }
       if (recipe.resultItem.name === 'Hacha primitiva') this.equipped = 'hacha';
       if (recipe.resultItem.name === 'Pico de hueso') this.equipped = 'pico';
       if (recipe.resultItem.name === 'Lanza') this.equipped = 'lanza';
+      if (recipe.resultItem.name === 'Arco de caza') this.equipped = 'arco';
       if (recipe.resultItem.name === 'Antorcha') this.equipped = 'antorcha';
     }
 
@@ -803,20 +1210,237 @@ export class IslaCuervoGame {
     return true;
   }
 
-  private maxWeightKg(): number {
-    return this.hasBackpack ? 23 : 15;
+  public upgradeGear(track: UpgradeTrackId): boolean {
+    const def = UPGRADE_TRACKS[track];
+    if (!def) return false;
+    const curLv = track === 'mochila' ? this.backpackLevel : this.gearLevels[track];
+    if (curLv >= def.levels.length) {
+      this.showToast(`${def.title} ya está al nivel máximo`);
+      return false;
+    }
+    if (def.baseItemName && this.countItem(def.baseItemName) <= 0) {
+      this.showToast(`Primero fabrica ${def.baseItemName}`);
+      return false;
+    }
+    const nextDef = def.levels[curLv];
+    if (nextDef.requiresCampfire && !this.isNearActiveCampfire(145)) {
+      this.showToast('Acércate a una fogata encendida para forjar esta mejora');
+      return false;
+    }
+    if (this.energy < nextDef.energyCost) {
+      this.showToast('Sin energía suficiente para mejorar');
+      return false;
+    }
+    for (const ing of nextDef.ingredients) {
+      if (this.countItem(ing.name) < ing.quantity) {
+        this.showToast(`Te falta: ${ing.name}`);
+        return false;
+      }
+    }
+
+    for (const ing of nextDef.ingredients) {
+      this.consumeInventoryItem(ing.name, ing.quantity);
+    }
+    this.energy = Math.max(0, this.energy - nextDef.energyCost);
+    this.stats.upgradesMade += 1;
+
+    if (track === 'mochila') {
+      this.backpackLevel = nextDef.level;
+      this.gearLevels.mochila = nextDef.level;
+    } else {
+      this.gearLevels[track] = nextDef.level;
+    }
+
+    this.spawnParticles(this.px, this.py - 12, '#ffd275', 18);
+    this.addFloat(this.px, this.py - 36, `¡${nextDef.label}!`, '#ffd275');
+    this.showToast(`Mejoraste ${def.title}: ${nextDef.statLabel}`);
+    this.audio.playUpgrade();
+    this.saveState();
+    this.emitSnapshot();
+    return true;
   }
 
-  private currentWeightKg(): number {
-    return Number(
-      this.inventory.reduce((sum, i) => sum + i.quantity * i.unitWeightKg, 0).toFixed(2),
+  public claimMission(missionId: string): boolean {
+    if (this.claimedMissions.includes(missionId)) return false;
+    const def = MISSIONS.find((m) => m.id === missionId);
+    if (!def) return false;
+    const progress = this.computeMissionProgress().find((m) => m.id === missionId);
+    if (!progress || !progress.completed) return false;
+
+    this.claimedMissions.push(missionId);
+    for (const r of def.rewards) {
+      const ok = this.addItem(r.name, r.quantity);
+      if (!ok) this.spawnDrop(this.px, this.py, r.name, r.quantity);
+    }
+    if (def.healBonus) {
+      this.health = Math.min(100, this.health + def.healBonus);
+    }
+    this.spawnParticles(this.px, this.py - 10, '#85e09b', 20);
+    this.addFloat(this.px, this.py - 36, `¡Misión: ${def.title}!`, '#85e09b');
+    this.showToast(`Recompensa recibida: ${def.rewardText}`);
+    this.audio.playMissionComplete();
+    this.saveState();
+    this.emitSnapshot();
+    return true;
+  }
+
+  // ===== CHESTS =====
+
+  public openChest(chestId: string) {
+    const chest = this.structures.find((s) => s.id === chestId && s.kind === 'chest');
+    if (!chest) return;
+    if (!chest.chestItems) chest.chestItems = [];
+    this.openChestId = chestId;
+    this.audio.playEquip();
+    this.emitSnapshot();
+  }
+
+  public closeChest() {
+    this.openChestId = null;
+    this.emitSnapshot();
+  }
+
+  public depositToChest(itemId: string, qty: number) {
+    if (!this.openChestId) return;
+    const chest = this.structures.find((s) => s.id === this.openChestId && s.kind === 'chest');
+    const item = this.inventory.find((i) => i.id === itemId);
+    if (!chest || !item) return;
+    if (!chest.chestItems) chest.chestItems = [];
+
+    const amount = Math.max(1, Math.min(item.quantity, qty));
+    const curW = this.chestWeightKg(chest);
+    const fitQty = Math.floor((CHEST_MAX_WEIGHT_KG - curW + 0.001) / Math.max(0.01, item.unitWeightKg));
+    const moveQty = Math.min(amount, Math.max(0, fitQty));
+    if (moveQty <= 0) {
+      this.showToast('El cofre está lleno (80 kg máx.)');
+      return;
+    }
+
+    const existing = chest.chestItems.find((i) => i.name === item.name && i.condition === item.condition);
+    if (existing) existing.quantity += moveQty;
+    else {
+      chest.chestItems.push({
+        ...item,
+        id: this.nextId('ci'),
+        quantity: moveQty,
+      });
+    }
+    this.consumeInventoryItem(item.name, moveQty);
+    this.audio.playDrop();
+    this.saveState();
+    this.emitSnapshot();
+  }
+
+  public withdrawFromChest(itemId: string, qty: number) {
+    if (!this.openChestId) return;
+    const chest = this.structures.find((s) => s.id === this.openChestId && s.kind === 'chest');
+    if (!chest || !chest.chestItems) return;
+    const idx = chest.chestItems.findIndex((i) => i.id === itemId);
+    if (idx < 0) return;
+    const item = chest.chestItems[idx];
+
+    const amount = Math.max(1, Math.min(item.quantity, qty));
+    let moved = 0;
+    for (let k = 0; k < amount; k++) {
+      if (this.addItem(item.name, 1, item.unitWeightKg, item.category, item.condition)) {
+        moved++;
+      } else {
+        break;
+      }
+    }
+    if (moved <= 0) {
+      this.showToast('Tu mochila está llena');
+      return;
+    }
+    item.quantity -= moved;
+    if (item.quantity <= 0) chest.chestItems.splice(idx, 1);
+    this.audio.playPickup();
+    this.saveState();
+    this.emitSnapshot();
+  }
+
+  // ===== VILLAGERS =====
+
+  private getHouseCount(): number {
+    return this.structures.filter((s) => s.kind === 'house' || s.kind === 'big_house').length;
+  }
+
+  private getVillagerCapacity(): number {
+    return this.structures.reduce(
+      (sum, s) => sum + (s.kind === 'big_house' ? 2 : s.kind === 'house' ? 1 : 0),
+      0,
     );
   }
 
+  public recruitVillager() {
+    const rescued = this.villagers.filter((v) => v.rescued).length;
+    const cap = this.getVillagerCapacity();
+    if (rescued >= cap) {
+      this.showToast('Construye otra Casa o Cabaña grande para alojar más aldeanos');
+      return;
+    }
+    const houses = this.structures.filter((s) => s.kind === 'house' || s.kind === 'big_house');
+    const home = houses[rescued % houses.length];
+    const name = VILLAGER_NAMES[this.villagers.length % VILLAGER_NAMES.length];
+    const roles: VillagerRole[] = ['recolector', 'cazador', 'medico'];
+    const role = roles[this.villagers.length % roles.length];
+    this.villagers.push({
+      id: this.nextId('v'),
+      name,
+      role,
+      homeStructureId: home?.id ?? '',
+      x: (home?.x ?? CAMP_X) + (Math.random() - 0.5) * 60,
+      y: (home?.y ?? CAMP_Y) + 64,
+      vx: 0,
+      vy: 0,
+      facing: Math.PI / 2,
+      walkCycle: 0,
+      taskTimer: 16,
+      actionCooldown: 0,
+      hp: 100,
+      maxHp: 100,
+      colorCoat: VILLAGER_ROLE_COATS[role],
+      skinTone: VILLAGER_SKIN_TONES[this.villagers.length % VILLAGER_SKIN_TONES.length],
+      speech: '¡A la orden!',
+      speechTimer: 3.5,
+      rescued: true,
+    });
+    this.stats.villagersRecruited += 1;
+    this.audio.playMissionComplete();
+    this.showToast(`¡${name} se unió a tu aldea como ${role}!`);
+    this.saveState();
+    this.emitSnapshot();
+  }
+
+  public setVillagerRole(villagerId: string, role: VillagerRole) {
+    const v = this.villagers.find((vi) => vi.id === villagerId);
+    if (!v) return;
+    v.role = role;
+    v.colorCoat = VILLAGER_ROLE_COATS[role];
+    v.speech = role === 'cazador' ? '¡A cazar!' : role === 'medico' ? 'Te cuidaré' : 'Traeré madera';
+    v.speechTimer = 2.6;
+    this.audio.playUiClick();
+    this.saveState();
+    this.emitSnapshot();
+  }
+
+  // ===== INVENTORY HELPERS =====
+
+  private maxWeightKg(): number {
+    return BACKPACK_MAX_WEIGHT[Math.min(this.backpackLevel, BACKPACK_MAX_WEIGHT.length - 1)];
+  }
+
+  private currentWeightKg(): number {
+    return Number(this.inventory.reduce((sum, i) => sum + i.quantity * i.unitWeightKg, 0).toFixed(2));
+  }
+
+  private chestWeightKg(chest: WorldStructure): number {
+    const items = chest.chestItems ?? [];
+    return Number(items.reduce((sum, i) => sum + i.quantity * i.unitWeightKg, 0).toFixed(2));
+  }
+
   private countItem(name: string): number {
-    return this.inventory
-      .filter((i) => i.name === name)
-      .reduce((sum, i) => sum + i.quantity, 0);
+    return this.inventory.filter((i) => i.name === name).reduce((sum, i) => sum + i.quantity, 0);
   }
 
   private addItem(
@@ -825,6 +1449,7 @@ export class IslaCuervoGame {
     unitWeightKg?: number,
     category?: ItemCategory,
     condition?: ItemCondition,
+    ignoreWeight = false,
   ): boolean {
     const meta = ITEM_META[name] ?? {
       unitWeightKg: 0.4,
@@ -832,32 +1457,25 @@ export class IslaCuervoGame {
       condition: 'Fresco' as ItemCondition,
     };
     const w = unitWeightKg ?? meta.unitWeightKg;
-    if (this.currentWeightKg() + w * qty > this.maxWeightKg() + 0.001) {
+    if (!ignoreWeight && this.currentWeightKg() + w * qty > this.maxWeightKg() + 0.001) {
       return false;
     }
 
     const cat = category ?? meta.category;
     const cond = condition ?? meta.condition;
-    const existing = this.inventory.find(
-      (i) => i.name === name && i.condition === cond && !meta.spoilSeconds,
-    );
+    const existing = this.inventory.find((i) => i.name === name && i.condition === cond);
     if (existing) {
       existing.quantity += qty;
     } else {
-      const spoilableExisting = this.inventory.find((i) => i.name === name && i.condition === cond);
-      if (spoilableExisting) {
-        spoilableExisting.quantity += qty;
-      } else {
-        this.inventory.push({
-          id: this.nextId('i'),
-          name,
-          quantity: qty,
-          unitWeightKg: w,
-          category: cat,
-          condition: cond,
-          spoilSeconds: meta.spoilSeconds,
-        });
-      }
+      this.inventory.push({
+        id: this.nextId('i'),
+        name,
+        quantity: qty,
+        unitWeightKg: w,
+        category: cat,
+        condition: cond,
+        spoilSeconds: meta.spoilSeconds,
+      });
     }
     return true;
   }
@@ -876,7 +1494,9 @@ export class IslaCuervoGame {
       }
     }
     if (this.equipped === 'hacha' && this.countItem('Hacha primitiva') <= 0) this.equipped = 'mano';
+    if (this.equipped === 'pico' && this.countItem('Pico de hueso') <= 0) this.equipped = 'mano';
     if (this.equipped === 'lanza' && this.countItem('Lanza') <= 0) this.equipped = 'mano';
+    if (this.equipped === 'arco' && this.countItem('Arco de caza') <= 0) this.equipped = 'mano';
     if (this.equipped === 'antorcha' && this.countItem('Antorcha') <= 0) this.equipped = 'mano';
   }
 
@@ -887,7 +1507,7 @@ export class IslaCuervoGame {
       condition: 'Fresco' as ItemCondition,
     };
     const angle = Math.random() * Math.PI * 2;
-    const speed = 45 + Math.random() * 55;
+    const speed = 42 + Math.random() * 52;
     this.groundDrops.push({
       id: this.nextId('drop'),
       name,
@@ -910,9 +1530,7 @@ export class IslaCuervoGame {
   }
 
   private isNearStructure(kind: WorldStructure['kind'], radius: number): boolean {
-    return this.structures.some(
-      (s) => s.kind === kind && Math.hypot(s.x - this.px, s.y - this.py) <= radius,
-    );
+    return this.structures.some((s) => s.kind === kind && Math.hypot(s.x - this.px, s.y - this.py) <= radius);
   }
 
   private showToast(msg: string) {
@@ -921,18 +1539,15 @@ export class IslaCuervoGame {
   }
 
   private addFloat(x: number, y: number, text: string, color: string) {
-    this.floatingTexts.push({
-      x,
-      y,
-      text,
-      color,
-      life: 1.25,
-      maxLife: 1.25,
-    });
+    if (this.floatingTexts.length > 26) this.floatingTexts.shift();
+    this.floatingTexts.push({ x, y, text, color, life: 1.25, maxLife: 1.25 });
   }
 
   private spawnParticles(x: number, y: number, color: string, count: number) {
-    for (let i = 0; i < count; i++) {
+    if (!this.settings.showParticles) return;
+    const cap = this.settings.quality === 'tv_low' ? 32 : 110;
+    const actual = Math.min(count, Math.max(0, cap - this.particles.length));
+    for (let i = 0; i < actual; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = 35 + Math.random() * 115;
       this.particles.push({
@@ -949,23 +1564,131 @@ export class IslaCuervoGame {
     }
   }
 
+  // ===== ACTION / COMBAT / INTERACTION =====
+
+  private shootArrow() {
+    if (this.countItem('Flecha') <= 0) {
+      this.showToast('Sin flechas. Fabrica más en Crafteo.');
+      return;
+    }
+    this.consumeInventoryItem('Flecha', 1);
+    const dmg = 22 + this.gearLevels.arco * 14;
+    // Slight soft aim assist toward nearest visible creature in front
+    let angle = this.pFacing;
+    let bestD = 420;
+    for (const c of this.creatures) {
+      const d = Math.hypot(c.x - this.px, c.y - this.py);
+      if (d < bestD) {
+        const a = Math.atan2(c.y - this.py, c.x - this.px);
+        let diff = Math.abs(a - this.pFacing);
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        if (diff < 0.65) {
+          bestD = d;
+          angle = a;
+        }
+      }
+    }
+    this.pFacing = angle;
+    this.projectiles.push({
+      id: this.nextId('pr'),
+      x: this.px + Math.cos(angle) * 20,
+      y: this.py - 8 + Math.sin(angle) * 20,
+      vx: Math.cos(angle) * 560,
+      vy: Math.sin(angle) * 560,
+      damage: dmg,
+      life: 1.05,
+      fromPlayer: true,
+      color: this.gearLevels.arco >= 3 ? '#66e0ff' : '#e8963c',
+    });
+    this.audio.playBow();
+    this.emitSnapshot();
+  }
+
   public triggerAction() {
     if (this.status !== 'playing' || this.attackCooldown > 0) return;
 
+    const target = this.findNearestTarget(92);
+
+    // If holding bow and no close non-combat interactable, shoot an arrow!
+    if (this.equipped === 'arco' && (!target || target.type === 'creature')) {
+      this.attackCooldown = Math.max(0.28, 0.42 - this.gearLevels.arco * 0.04);
+      this.swingTimer = 0.16;
+      this.swingAngle = this.pFacing;
+      this.shootArrow();
+      return;
+    }
+
     this.swingTimer = this.swingDuration;
-    this.attackCooldown = this.equipped === 'lanza' ? 0.28 : 0.26;
+    this.attackCooldown = this.equipped === 'lanza' ? 0.27 : 0.25;
     this.swingAngle = this.pFacing;
     this.audio.playSwing();
 
-    const target = this.findNearestTarget(86);
     if (!target) return;
 
     this.pFacing = Math.atan2(target.y - this.py, target.x - this.px);
     this.swingAngle = this.pFacing;
 
+    if (target.type === 'death_bag') {
+      const bag = this.deathBags.find((b) => b.id === target.id);
+      if (bag) this.collectDeathBag(bag);
+      return;
+    }
+
+    if (target.type === 'villager') {
+      const v = this.villagers.find((vi) => vi.id === target.id);
+      if (!v) return;
+      if (!v.rescued) {
+        v.rescued = true;
+        const home = this.structures.find((s) => s.kind === 'house' || s.kind === 'big_house');
+        v.homeStructureId = home?.id ?? '';
+        v.speech = '¡Gracias por rescatarme!';
+        v.speechTimer = 4;
+        this.stats.villagersRecruited += 1;
+        this.audio.playMissionComplete();
+        this.showToast(`¡Rescataste a ${v.name} (${v.role})!`);
+        this.saveState();
+      } else {
+        const lines: Record<VillagerRole, string> = {
+          recolector: 'Buscaré madera y piedra',
+          cazador: 'Vigilo los monstruos',
+          medico: 'Te curaré si te acercas',
+        };
+        v.speech = lines[v.role];
+        v.speechTimer = 2.6;
+        this.audio.playUiClick();
+      }
+      this.emitSnapshot();
+      return;
+    }
+
+    if (target.type === 'chest') {
+      this.openChest(target.id);
+      return;
+    }
+
     if (target.type === 'drop') {
       const drop = this.groundDrops.find((d) => d.id === target.id);
       if (drop) this.collectDrop(drop);
+      return;
+    }
+
+    if (target.type === 'garden') {
+      const g = this.structures.find((s) => s.id === target.id);
+      if (!g) return;
+      if (g.gardenReady) {
+        g.gardenReady = false;
+        g.gardenTimer = 38;
+        this.spawnDrop(g.x, g.y + 8, 'Zanahoria', 2);
+        this.spawnDrop(g.x + 12, g.y, Math.random() < 0.5 ? 'Hierbas medicinales' : 'Bayas rojas', 1);
+        this.stats.resourcesGathered += 1;
+        this.spawnParticles(g.x, g.y, '#7bd975', 10);
+        this.addFloat(g.x, g.y - 24, '¡Huerto cosechado!', '#8fd19e');
+        this.audio.playPickup();
+        this.saveState();
+      } else {
+        this.showToast(`Cultivos creciendo (~${Math.max(1, Math.ceil(g.gardenTimer ?? 20))} s)`);
+      }
+      this.emitSnapshot();
       return;
     }
 
@@ -991,7 +1714,7 @@ export class IslaCuervoGame {
       return;
     }
 
-    if (target.type === 'shelter') {
+    if (target.type === 'shelter' || target.type === 'house' || target.type === 'big_house') {
       this.sleep();
       return;
     }
@@ -1001,18 +1724,17 @@ export class IslaCuervoGame {
       if (!trap) return;
       if (trap.trapCaught) {
         trap.trapCaught = false;
-        trap.trapTimer = 32;
-        const prey = Math.random() < 0.55 ? 'Cangrejo' : 'Carne cruda';
+        trap.trapTimer = 30;
+        const prey = Math.random() < 0.5 ? 'Cangrejo' : 'Carne cruda';
         this.spawnDrop(trap.x, trap.y + 8, prey, 1);
-        if (Math.random() < 0.45) this.spawnDrop(trap.x, trap.y + 12, 'Hueso', 1);
+        if (Math.random() < 0.5) this.spawnDrop(trap.x, trap.y + 12, 'Hueso', 1);
         this.stats.resourcesGathered += 1;
         this.spawnParticles(trap.x, trap.y, '#e8c17d', 10);
         this.addFloat(trap.x, trap.y - 24, `¡${prey} atrapado!`, '#8fd19e');
         this.audio.playPickup();
         this.saveState();
       } else {
-        const secs = Math.max(1, Math.ceil(trap.trapTimer ?? 20));
-        this.showToast(`Trampa armada: revisa en ~${secs} s`);
+        this.showToast(`Trampa armada: revisa en ~${Math.max(1, Math.ceil(trap.trapTimer ?? 20))} s`);
       }
       this.emitSnapshot();
       return;
@@ -1029,34 +1751,19 @@ export class IslaCuervoGame {
       if (!c) return;
       const dmg =
         this.equipped === 'lanza'
-          ? 26
+          ? 26 + this.gearLevels.lanza * 14
           : this.equipped === 'hacha'
-            ? 19
+            ? 20 + this.gearLevels.hacha * 9
             : this.equipped === 'antorcha'
-              ? 16
-              : 9;
-      c.hp -= dmg;
-      c.hitFlash = 0.2;
-      const push = 95;
-      const ang = Math.atan2(c.y - this.py, c.x - this.px);
-      c.vx += Math.cos(ang) * push;
-      c.vy += Math.sin(ang) * push;
-      if (c.kind === 'deer' || c.kind === 'crab') {
-        c.state = 'flee';
-        c.stateTimer = 2.6;
-      } else {
-        c.state = 'chase';
-      }
-      this.energy = Math.max(0, this.energy - 2.4);
-      this.hitstopTimer = 0.036;
-      this.shakeMag = Math.max(this.shakeMag, 4.5);
-      this.spawnParticles(c.x, c.y, c.kind === 'shadow' ? '#6d5e87' : '#d65a4f', 10);
-      this.addFloat(c.x, c.y - c.radius - 6, `-${dmg}`, '#f3d4b8');
+              ? 16 + this.gearLevels.antorcha * 9
+              : this.equipped === 'pico'
+                ? 15 + this.gearLevels.pico * 6
+                : 10;
+      this.damageCreature(c, dmg, '#f3d4b8');
+      this.energy = Math.max(0, this.energy - 2.2);
+      this.hitstopTimer = 0.032;
+      if (this.settings.cameraShake) this.shakeMag = Math.max(this.shakeMag, 4.2);
       this.audio.playChop();
-
-      if (c.hp <= 0) {
-        this.onCreatureKilled(c);
-      }
       this.emitSnapshot();
       return;
     }
@@ -1066,12 +1773,12 @@ export class IslaCuervoGame {
       if (!r || r.respawnTimer > 0) return;
 
       if (r.kind === 'spring') {
-        this.thirst = Math.min(100, this.thirst + 45);
-        this.energy = Math.min(100, this.energy + 8);
-        if (this.countItem('Agua dulce') < 3 && this.addItem('Agua dulce', 1)) {
+        this.thirst = Math.min(100, this.thirst + 48);
+        this.energy = Math.min(100, this.energy + 10);
+        if (this.countItem('Agua dulce') < 4 && this.addItem('Agua dulce', 1)) {
           this.addFloat(this.px, this.py - 32, 'Bebiste · +1 Agua dulce', '#7db6db');
         } else {
-          this.addFloat(this.px, this.py - 32, '+45 Sed', '#7db6db');
+          this.addFloat(this.px, this.py - 32, '+48 Sed', '#7db6db');
         }
         this.spawnParticles(r.x, r.y, '#72b6de', 10);
         this.audio.playDrink();
@@ -1081,19 +1788,20 @@ export class IslaCuervoGame {
 
       if (r.kind === 'fishing_spot') {
         const hasRod = this.countItem('Caña de pescar') > 0;
-        const chance = hasRod ? 1 : this.equipped === 'lanza' ? 0.72 : 0.48;
-        this.energy = Math.max(0, this.energy - 3.5);
+        const chance = hasRod ? 1 : this.equipped === 'lanza' ? 0.75 : 0.5;
+        this.energy = Math.max(0, this.energy - 3.2);
         this.spawnParticles(r.x, r.y, '#88d2e8', 12);
         this.audio.playDrink();
         if (Math.random() < chance) {
           this.spawnDrop(this.px, this.py - 10, 'Pescado fresco', 1);
           this.stats.resourcesGathered += 1;
+          this.stats.fishCaught += 1;
           this.addFloat(r.x, r.y - 24, '¡Pescado fresco!', '#89d4eb');
-          r.respawnTimer = 26;
+          r.respawnTimer = 24;
           this.showToast(hasRod ? '¡Buena pesca con tu caña!' : 'Atrapaste un pez en la orilla');
         } else {
           this.addFloat(r.x, r.y - 24, 'Se escapó el pez', '#cfc4ae');
-          this.showToast('Sin suerte. Fabrica una Caña de pescar para asegurar capturas');
+          this.showToast('Sin suerte. Fabrica una Caña de pescar');
         }
         this.emitSnapshot();
         return;
@@ -1106,12 +1814,12 @@ export class IslaCuervoGame {
         }
         this.shipSalvageDay = this.day;
         this.energy = Math.max(0, this.energy - 5);
-        this.shakeMag = Math.max(this.shakeMag, 3.5);
+        if (this.settings.cameraShake) this.shakeMag = Math.max(this.shakeMag, 3.2);
         this.spawnParticles(r.x, r.y, '#a98558', 12);
         this.audio.playChop();
-        this.spawnDrop(this.px, this.py + 8, 'Madera', 1);
+        this.spawnDrop(this.px, this.py + 8, 'Madera', 2);
         this.spawnDrop(this.px, this.py - 8, Math.random() < 0.5 ? 'Tela de naufragio' : 'Cuerda', 1);
-        if (Math.random() < 0.5) this.spawnDrop(this.px + 10, this.py, 'Agua dulce', 1);
+        if (Math.random() < 0.6) this.spawnDrop(this.px + 10, this.py, 'Mineral de hierro', 1);
         this.stats.resourcesGathered += 1;
         this.addFloat(r.x, r.y - 32, 'Restos rescatados del casco', '#f2c779');
         this.saveState();
@@ -1119,45 +1827,59 @@ export class IslaCuervoGame {
         return;
       }
 
-      const isRock = r.kind === 'rock' || r.kind === 'flint_rock' || r.kind === 'radio_wreck';
+      if (r.kind === 'ruin_pillar') {
+        this.showToast('Antiguas columnas cubiertas de musgo. Hay cristales cerca.');
+        return;
+      }
+
+      const isRock =
+        r.kind === 'rock' ||
+        r.kind === 'flint_rock' ||
+        r.kind === 'iron_ore' ||
+        r.kind === 'crystal_node' ||
+        r.kind === 'radio_wreck';
       const power = isRock
         ? this.equipped === 'pico'
-          ? 24
+          ? 24 + this.gearLevels.pico * 14
           : this.equipped === 'hacha'
-            ? 14
+            ? 14 + this.gearLevels.hacha * 6
             : 8
         : this.equipped === 'hacha'
-          ? 22
+          ? 22 + this.gearLevels.hacha * 14
           : this.equipped === 'lanza'
-            ? 12
-            : 10;
+            ? 13 + this.gearLevels.lanza * 5
+            : 11;
 
       r.hp -= power;
       r.hitFlash = 0.16;
       r.shake = 0.18;
-      this.energy = Math.max(0, this.energy - 1.8);
-      this.hitstopTimer = 0.03;
-      this.shakeMag = Math.max(this.shakeMag, 3.2);
+      this.energy = Math.max(0, this.energy - 1.6);
+      this.hitstopTimer = 0.025;
+      if (this.settings.cameraShake) this.shakeMag = Math.max(this.shakeMag, 3);
 
-      const pColor = isRock
-        ? '#9aa0a3'
-        : r.kind === 'bush_red'
-          ? '#c4493b'
-          : r.kind === 'bush_black'
-            ? '#47364d'
-            : r.kind === 'herb'
-              ? '#6ab578'
-              : r.kind === 'mushroom_patch'
-                ? '#e07a5f'
-                : r.kind === 'shell_pile'
-                  ? '#ede2cb'
-                  : '#a98558';
+      const pColor =
+        r.kind === 'crystal_node'
+          ? '#6ee2ff'
+          : r.kind === 'iron_ore'
+            ? '#d49059'
+            : isRock
+              ? '#9aa0a3'
+              : r.kind === 'carrot_patch'
+                ? '#eb8428'
+                : r.kind === 'bush_red'
+                  ? '#c4493b'
+                  : r.kind === 'bush_black'
+                    ? '#47364d'
+                    : r.kind === 'herb'
+                      ? '#6ab578'
+                      : '#a98558';
       this.spawnParticles(r.x, r.y, pColor, 8);
       if (isRock) this.audio.playMine();
       else if (
         r.kind === 'bush_red' ||
         r.kind === 'bush_black' ||
         r.kind === 'herb' ||
+        r.kind === 'carrot_patch' ||
         r.kind === 'mushroom_patch' ||
         r.kind === 'shell_pile'
       ) {
@@ -1166,36 +1888,86 @@ export class IslaCuervoGame {
         this.audio.playChop();
       }
 
-      if (r.hp <= 0) {
-        this.onResourceHarvested(r);
-      }
+      if (r.hp <= 0) this.onResourceHarvested(r);
       this.emitSnapshot();
     }
+  }
+
+  private damageCreature(c: Creature, dmg: number, textColor: string) {
+    c.hp -= dmg;
+    c.hitFlash = 0.2;
+    const ang = Math.atan2(c.y - this.py, c.x - this.px);
+    c.vx += Math.cos(ang) * 90;
+    c.vy += Math.sin(ang) * 90;
+    if (!c.aggressive) {
+      c.state = 'flee';
+      c.stateTimer = 2.6;
+    } else {
+      c.state = 'chase';
+    }
+    this.spawnParticles(c.x, c.y, c.kind === 'shadow' || c.kind === 'specter' ? '#6d5e87' : c.kind === 'golem' ? '#e88235' : '#d65a4f', 9);
+    this.addFloat(c.x, c.y - c.radius - 6, `-${dmg}`, textColor);
+    if (c.hp <= 0) this.onCreatureKilled(c);
   }
 
   private onCreatureKilled(c: Creature) {
     this.creatures = this.creatures.filter((cr) => cr.id !== c.id);
     this.stats.creaturesDefeated += 1;
-    if (c.kind === 'crab') {
-      this.spawnDrop(c.x, c.y, 'Cangrejo', 1);
-    } else if (c.kind === 'deer') {
-      this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
-      this.spawnDrop(c.x, c.y, 'Piel', 1);
-      this.spawnDrop(c.x, c.y, 'Hueso', 1);
-    } else if (c.kind === 'boar') {
-      this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
-      this.spawnDrop(c.x, c.y, 'Piel', 1);
-      this.spawnDrop(c.x, c.y, 'Hueso', 1);
-    } else if (c.kind === 'snake') {
-      this.spawnDrop(c.x, c.y, 'Carne cruda', 1);
-      this.spawnDrop(c.x, c.y, 'Hueso', 1);
-    } else if (c.kind === 'croc') {
-      this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
-      this.spawnDrop(c.x, c.y, 'Piel', 2);
-      this.spawnDrop(c.x, c.y, 'Hueso', 1);
-    } else if (c.kind === 'shadow') {
-      this.spawnDrop(c.x, c.y, 'Resina', 1);
-      this.sanity = Math.min(100, this.sanity + 12);
+    switch (c.kind) {
+      case 'crab':
+        this.spawnDrop(c.x, c.y, 'Cangrejo', 1);
+        break;
+      case 'rabbit':
+        this.spawnDrop(c.x, c.y, 'Carne cruda', 1);
+        this.spawnDrop(c.x, c.y, 'Piel', 1);
+        break;
+      case 'turtle':
+        this.spawnDrop(c.x, c.y, 'Caparazón', 1);
+        this.spawnDrop(c.x, c.y, 'Carne cruda', 1);
+        break;
+      case 'parrot':
+        this.spawnDrop(c.x, c.y, 'Pluma', 3);
+        break;
+      case 'deer':
+        this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
+        this.spawnDrop(c.x, c.y, 'Piel', 2);
+        this.spawnDrop(c.x, c.y, 'Hueso', 1);
+        break;
+      case 'boar':
+        this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
+        this.spawnDrop(c.x, c.y, 'Piel', 1);
+        this.spawnDrop(c.x, c.y, 'Colmillo', 1);
+        break;
+      case 'wolf':
+        this.spawnDrop(c.x, c.y, 'Piel', 2);
+        this.spawnDrop(c.x, c.y, 'Colmillo', 2);
+        this.spawnDrop(c.x, c.y, 'Hueso', 1);
+        break;
+      case 'snake':
+        this.spawnDrop(c.x, c.y, 'Veneno', 1);
+        this.spawnDrop(c.x, c.y, 'Hueso', 1);
+        break;
+      case 'spider':
+        this.spawnDrop(c.x, c.y, 'Seda', 2);
+        this.spawnDrop(c.x, c.y, 'Veneno', 1);
+        break;
+      case 'croc':
+        this.spawnDrop(c.x, c.y, 'Carne cruda', 2);
+        this.spawnDrop(c.x, c.y, 'Piel', 2);
+        this.spawnDrop(c.x, c.y, 'Colmillo', 2);
+        break;
+      case 'golem':
+        this.spawnDrop(c.x, c.y, 'Cristal volcánico', 3);
+        this.spawnDrop(c.x, c.y, 'Mineral de hierro', 4);
+        this.spawnDrop(c.x, c.y, 'Piedra', 4);
+        this.audio.playMissionComplete();
+        break;
+      case 'specter':
+      case 'shadow':
+        this.spawnDrop(c.x, c.y, 'Cristal volcánico', Math.random() < 0.45 ? 1 : 0 || 1);
+        this.spawnDrop(c.x, c.y, 'Resina', 1);
+        this.sanity = Math.min(100, this.sanity + 14);
+        break;
     }
     this.addFloat(c.x, c.y - 16, `${c.name} vencido`, '#f3d4b8');
   }
@@ -1205,77 +1977,118 @@ export class IslaCuervoGame {
     r.respawnTimer = r.kind === 'crate' || r.kind === 'radio_wreck' ? 999999 : 135;
     r.hp = 0;
 
-    if (r.kind === 'tree' || r.kind === 'mangrove_tree') {
-      this.spawnDrop(r.x, r.y, 'Madera', 2);
-      this.spawnDrop(r.x, r.y, 'Tronco', 1);
-      if (Math.random() < 0.72) this.spawnDrop(r.x, r.y, 'Resina', 1);
-      if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Fibra', 1);
-    } else if (r.kind === 'palm') {
-      this.spawnDrop(r.x, r.y, 'Madera', 2);
-      this.spawnDrop(r.x, r.y, 'Fibra', 2);
-      this.spawnDrop(r.x, r.y, 'Coco', 1);
-    } else if (r.kind === 'driftwood') {
-      this.spawnDrop(r.x, r.y, 'Madera seca', 2);
-      this.spawnDrop(r.x, r.y, 'Fibra', 1);
-    } else if (r.kind === 'rock') {
-      this.spawnDrop(r.x, r.y, 'Piedra', 2);
-      if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
-    } else if (r.kind === 'flint_rock') {
-      this.spawnDrop(r.x, r.y, 'Pedernal', 1);
-      this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
-      this.spawnDrop(r.x, r.y, 'Piedra', 1);
-    } else if (r.kind === 'bush_red') {
-      this.spawnDrop(r.x, r.y, 'Bayas rojas', 2);
-      this.spawnDrop(r.x, r.y, 'Fibra', 1);
-    } else if (r.kind === 'bush_black') {
-      this.spawnDrop(r.x, r.y, 'Bayas negras', 2);
-      this.spawnDrop(r.x, r.y, 'Fibra', 1);
-    } else if (r.kind === 'herb') {
-      this.spawnDrop(r.x, r.y, 'Hierbas medicinales', 2);
-    } else if (r.kind === 'shell_pile') {
-      this.spawnDrop(r.x, r.y, 'Almeja', 2);
-      if (Math.random() < 0.4) this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
-    } else if (r.kind === 'mushroom_patch') {
-      this.spawnDrop(r.x, r.y, 'Seta silvestre', 2);
-      if (Math.random() < 0.35) this.spawnDrop(r.x, r.y, 'Hierbas medicinales', 1);
-    } else if (r.kind === 'barrel') {
-      this.spawnDrop(r.x, r.y, 'Agua dulce', 1);
-      this.spawnDrop(r.x, r.y, Math.random() < 0.5 ? 'Cuerda' : 'Resina', 1);
-      if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Tela de naufragio', 1);
-    } else if (r.kind === 'crate') {
-      this.spawnDrop(r.x, r.y, 'Tela de naufragio', 2);
-      this.spawnDrop(r.x, r.y, 'Cuerda', 1);
-      if (Math.random() < 0.65) this.spawnDrop(r.x, r.y, 'Agua dulce', 1);
-      if (Math.random() < 0.45) this.spawnDrop(r.x, r.y, 'Madera seca', 1);
-    } else if (r.kind === 'radio_wreck') {
-      if (this.radioWreckGiven === 0) {
-        this.spawnDrop(r.x, r.y, 'Radio averiada', 1);
-      } else if (this.radioWreckGiven === 1) {
-        this.spawnDrop(r.x, r.y, 'Bobina de cobre', 1);
-      } else {
-        this.spawnDrop(r.x, r.y, 'Batería marina', 1);
-      }
-      this.radioWreckGiven += 1;
-      this.spawnDrop(r.x, r.y, 'Resina', 1);
+    switch (r.kind) {
+      case 'tree':
+      case 'mangrove_tree':
+        this.spawnDrop(r.x, r.y, 'Madera', 2);
+        this.spawnDrop(r.x, r.y, 'Tronco', 1);
+        if (Math.random() < 0.72) this.spawnDrop(r.x, r.y, 'Resina', 1);
+        if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Fibra', 1);
+        break;
+      case 'apple_tree':
+        this.spawnDrop(r.x, r.y, 'Manzana', 2);
+        this.spawnDrop(r.x, r.y, 'Madera', 2);
+        this.spawnDrop(r.x, r.y, 'Fibra', 1);
+        break;
+      case 'banana_tree':
+        this.spawnDrop(r.x, r.y, 'Plátano', 3);
+        this.spawnDrop(r.x, r.y, 'Fibra', 2);
+        break;
+      case 'palm':
+        this.spawnDrop(r.x, r.y, 'Madera', 2);
+        this.spawnDrop(r.x, r.y, 'Fibra', 2);
+        this.spawnDrop(r.x, r.y, 'Coco', 1);
+        break;
+      case 'driftwood':
+        this.spawnDrop(r.x, r.y, 'Madera seca', 2);
+        this.spawnDrop(r.x, r.y, 'Fibra', 1);
+        break;
+      case 'rock':
+        this.spawnDrop(r.x, r.y, 'Piedra', 2);
+        if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
+        break;
+      case 'flint_rock':
+        this.spawnDrop(r.x, r.y, 'Pedernal', 1);
+        this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
+        this.spawnDrop(r.x, r.y, 'Piedra', 1);
+        break;
+      case 'iron_ore':
+        this.spawnDrop(r.x, r.y, 'Mineral de hierro', 2);
+        this.spawnDrop(r.x, r.y, 'Piedra', 1);
+        break;
+      case 'crystal_node':
+        this.spawnDrop(r.x, r.y, 'Cristal volcánico', 2);
+        if (Math.random() < 0.45) this.spawnDrop(r.x, r.y, 'Mineral de hierro', 1);
+        break;
+      case 'bush_red':
+        this.spawnDrop(r.x, r.y, 'Bayas rojas', 2);
+        this.spawnDrop(r.x, r.y, 'Fibra', 1);
+        break;
+      case 'bush_black':
+        this.spawnDrop(r.x, r.y, 'Bayas negras', 2);
+        this.spawnDrop(r.x, r.y, 'Fibra', 1);
+        break;
+      case 'herb':
+        this.spawnDrop(r.x, r.y, 'Hierbas medicinales', 2);
+        break;
+      case 'carrot_patch':
+        this.spawnDrop(r.x, r.y, 'Zanahoria', 3);
+        break;
+      case 'shell_pile':
+        this.spawnDrop(r.x, r.y, 'Almeja', 2);
+        if (Math.random() < 0.45) this.spawnDrop(r.x, r.y, 'Piedra afilada', 1);
+        break;
+      case 'mushroom_patch':
+        this.spawnDrop(r.x, r.y, 'Seta silvestre', 2);
+        if (Math.random() < 0.35) this.spawnDrop(r.x, r.y, 'Hierbas medicinales', 1);
+        break;
+      case 'barrel':
+        this.spawnDrop(r.x, r.y, 'Agua dulce', 1);
+        this.spawnDrop(r.x, r.y, Math.random() < 0.5 ? 'Cuerda' : 'Resina', 1);
+        if (Math.random() < 0.55) this.spawnDrop(r.x, r.y, 'Tela de naufragio', 1);
+        break;
+      case 'crate':
+        this.spawnDrop(r.x, r.y, 'Tela de naufragio', 2);
+        this.spawnDrop(r.x, r.y, 'Cuerda', 1);
+        if (Math.random() < 0.65) this.spawnDrop(r.x, r.y, 'Agua dulce', 1);
+        if (Math.random() < 0.45) this.spawnDrop(r.x, r.y, 'Madera seca', 1);
+        if (Math.random() < 0.35) this.spawnDrop(r.x, r.y, 'Mineral de hierro', 1);
+        break;
+      case 'radio_wreck':
+        if (this.radioWreckGiven === 0) this.spawnDrop(r.x, r.y, 'Radio averiada', 1);
+        else if (this.radioWreckGiven === 1) this.spawnDrop(r.x, r.y, 'Bobina de cobre', 1);
+        else this.spawnDrop(r.x, r.y, 'Batería marina', 1);
+        this.radioWreckGiven += 1;
+        this.spawnDrop(r.x, r.y, 'Resina', 1);
+        break;
     }
     this.saveState();
   }
 
   private collectDrop(drop: GroundDrop) {
-    const added = this.addItem(
-      drop.name,
-      drop.quantity,
-      drop.unitWeightKg,
-      drop.category,
-      drop.condition,
-    );
+    const added = this.addItem(drop.name, drop.quantity, drop.unitWeightKg, drop.category, drop.condition);
     if (!added) {
-      this.showToast(`Mochila llena (${this.currentWeightKg()}/${this.maxWeightKg()} kg). Suelta algo en Mochila.`);
+      this.showToast(`Mochila llena (${this.currentWeightKg()}/${this.maxWeightKg()} kg). Usa un Cofre o mejora la Mochila.`);
       return;
     }
     this.groundDrops = this.groundDrops.filter((d) => d.id !== drop.id);
     this.addFloat(drop.x, drop.y - 16, `+${drop.quantity} ${drop.name}`, '#e8dfce');
     this.audio.playPickup();
+    this.emitSnapshot();
+  }
+
+  private collectDeathBag(bag: DeathBag) {
+    let count = 0;
+    for (const item of bag.items) {
+      this.addItem(item.name, item.quantity, item.unitWeightKg, item.category, item.condition, true);
+      count += item.quantity;
+    }
+    this.deathBags = this.deathBags.filter((b) => b.id !== bag.id);
+    this.spawnParticles(bag.x, bag.y, '#ffd275', 22);
+    this.addFloat(bag.x, bag.y - 26, `¡Recuperaste ${count} objetos!`, '#ffe59c');
+    this.showToast(`Recuperaste todo tu equipo (${count} objetos)`);
+    this.audio.playMissionComplete();
+    this.saveState();
     this.emitSnapshot();
   }
 
@@ -1286,9 +2099,7 @@ export class IslaCuervoGame {
 
     for (const req of next.req) {
       if (this.countItem(req.name) < req.quantity) {
-        const missing = next.req
-          .map((r) => `${r.quantity} ${r.name}`)
-          .join(' + ');
+        const missing = next.req.map((r) => `${r.quantity} ${r.name}`).join(' + ');
         this.showToast(`${site.label}: necesitas ${missing}`);
         return;
       }
@@ -1299,7 +2110,7 @@ export class IslaCuervoGame {
     }
     site.stage += 1;
     this.spawnParticles(site.x, site.y, '#f2b857', 22);
-    this.shakeMag = Math.max(this.shakeMag, 6);
+    if (this.settings.cameraShake) this.shakeMag = Math.max(this.shakeMag, 6);
     this.audio.playCraft();
 
     if (site.stage >= site.maxStage) {
@@ -1315,7 +2126,7 @@ export class IslaCuervoGame {
         this.endSummary = `La columna de fuego y humo de tu baliza atrajo a un carguero en el día ${this.day}.`;
       } else {
         this.endTitle = 'Rescate confirmado por radio';
-        this.endSummary = `En el día ${this.day}, tu señal SOS llegó al guarda costas antes de la tormenta.`;
+        this.endSummary = `En el día ${this.day}, tu señal SOS llegó al guardacostas antes de la tormenta.`;
       }
     } else {
       this.addFloat(site.x, site.y - 42, `${site.label} (${site.stage}/${site.maxStage})`, '#f2c779');
@@ -1329,7 +2140,36 @@ export class IslaCuervoGame {
     let best: ActionTarget | null = null;
     let bestScore = maxDist;
 
-    // Prioritize escape sites, drops, campfires, shelters, creatures, resources
+    for (const bag of this.deathBags) {
+      const d = Math.hypot(bag.x - this.px, bag.y - this.py);
+      if (d < Math.min(bestScore, 76)) {
+        bestScore = d;
+        best = {
+          type: 'death_bag',
+          id: bag.id,
+          label: `Recuperar tus cosas (${bag.items.length})`,
+          x: bag.x,
+          y: bag.y,
+          dist: d,
+        };
+      }
+    }
+
+    for (const v of this.villagers) {
+      const d = Math.hypot(v.x - this.px, v.y - this.py);
+      if (d < Math.min(bestScore, 68)) {
+        bestScore = d;
+        best = {
+          type: 'villager',
+          id: v.id,
+          label: v.rescued ? `Hablar con ${v.name}` : `Rescatar a ${v.name}`,
+          x: v.x,
+          y: v.y,
+          dist: d,
+        };
+      }
+    }
+
     for (const s of this.escapeSites) {
       const d = Math.hypot(s.x - this.px, s.y - this.py) - s.radius;
       if (d < bestScore) {
@@ -1364,23 +2204,25 @@ export class IslaCuervoGame {
 
     for (const st of this.structures) {
       const d = Math.hypot(st.x - this.px, st.y - this.py) - st.radius;
-      if (d < Math.min(bestScore, 62)) {
+      if (d < Math.min(bestScore, 64)) {
         bestScore = d;
-        best = {
-          type: st.kind,
-          id: st.id,
-          label:
-            st.kind === 'campfire'
-              ? 'Avivar fogata'
-              : st.kind === 'trap'
-                ? st.trapCaught
-                  ? 'Recoger presa'
-                  : 'Revisar trampa'
-                : 'Dormir en refugio',
-          x: st.x,
-          y: st.y,
-          dist: d,
-        };
+        const label =
+          st.kind === 'campfire'
+            ? 'Avivar fogata'
+            : st.kind === 'chest'
+              ? `Abrir ${st.label || 'cofre'}`
+              : st.kind === 'garden'
+                ? st.gardenReady
+                  ? 'Cosechar huerto'
+                  : 'Ver huerto'
+                : st.kind === 'house' || st.kind === 'big_house'
+                  ? 'Descansar en casa'
+                  : st.kind === 'trap'
+                    ? st.trapCaught
+                      ? 'Recoger presa'
+                      : 'Revisar trampa'
+                    : 'Dormir en refugio';
+        best = { type: st.kind, id: st.id, label, x: st.x, y: st.y, dist: d };
       }
     }
 
@@ -1388,14 +2230,7 @@ export class IslaCuervoGame {
       const d = Math.hypot(c.x - this.px, c.y - this.py) - c.radius;
       if (d < bestScore) {
         bestScore = d;
-        best = {
-          type: 'creature',
-          id: c.id,
-          label: `Atacar ${c.name}`,
-          x: c.x,
-          y: c.y,
-          dist: d,
-        };
+        best = { type: 'creature', id: c.id, label: `Atacar ${c.name}`, x: c.x, y: c.y, dist: d };
       }
     }
 
@@ -1409,33 +2244,45 @@ export class IslaCuervoGame {
             ? 'Beber agua dulce'
             : r.kind === 'tree' || r.kind === 'mangrove_tree'
               ? 'Talar árbol'
-              : r.kind === 'palm'
-                ? 'Talar palmera'
-                : r.kind === 'driftwood'
-                  ? 'Recoger madera seca'
-                  : r.kind === 'rock'
-                    ? 'Picar roca'
-                    : r.kind === 'flint_rock'
-                      ? 'Extraer pedernal'
-                      : r.kind === 'crate'
-                        ? 'Abrir caja'
-                        : r.kind === 'radio_wreck'
-                          ? 'Desmontar radio'
-                          : r.kind === 'herb'
-                            ? 'Recolectar hierbas'
-                            : r.kind === 'ship_wreck'
-                              ? this.shipSalvageDay < this.day
-                                ? 'Registrar naufragio'
-                                : 'Casco registrado'
-                              : r.kind === 'fishing_spot'
-                                ? 'Pescar'
-                                : r.kind === 'shell_pile'
-                                  ? 'Recoger almejas'
-                                  : r.kind === 'mushroom_patch'
-                                    ? 'Recolectar setas'
-                                    : r.kind === 'barrel'
-                                      ? 'Abrir barril'
-                                      : 'Cosechar bayas';
+              : r.kind === 'apple_tree'
+                ? 'Talar manzano'
+                : r.kind === 'banana_tree'
+                  ? 'Cortar platanero'
+                  : r.kind === 'palm'
+                    ? 'Talar palmera'
+                    : r.kind === 'driftwood'
+                      ? 'Recoger madera seca'
+                      : r.kind === 'rock'
+                        ? 'Picar roca'
+                        : r.kind === 'flint_rock'
+                          ? 'Extraer pedernal'
+                          : r.kind === 'iron_ore'
+                            ? 'Minar hierro'
+                            : r.kind === 'crystal_node'
+                              ? 'Picar cristal volcánico'
+                              : r.kind === 'crate'
+                                ? 'Abrir caja'
+                                : r.kind === 'radio_wreck'
+                                  ? 'Desmontar radio'
+                                  : r.kind === 'herb'
+                                    ? 'Recolectar hierbas'
+                                    : r.kind === 'carrot_patch'
+                                      ? 'Cosechar zanahorias'
+                                      : r.kind === 'ruin_pillar'
+                                        ? 'Pilar antiguo'
+                                        : r.kind === 'ship_wreck'
+                                          ? this.shipSalvageDay < this.day
+                                            ? 'Registrar naufragio'
+                                            : 'Casco registrado'
+                                          : r.kind === 'fishing_spot'
+                                            ? 'Pescar'
+                                            : r.kind === 'shell_pile'
+                                              ? 'Recoger almejas'
+                                              : r.kind === 'mushroom_patch'
+                                                ? 'Recolectar setas'
+                                                : r.kind === 'barrel'
+                                                  ? 'Abrir barril'
+                                                  : 'Cosechar bayas';
         best = { type: 'resource', id: r.id, label, x: r.x, y: r.y, dist: d };
       }
     }
@@ -1445,17 +2292,70 @@ export class IslaCuervoGame {
 
   private checkDeath() {
     if (this.health > 0 || this.status !== 'playing') return;
+    // Drop EVERYTHING into a glowing recoverable DeathBag — NEVER delete save or lose items!
+    const z = zoneAt(this.px, this.py);
+    if (this.inventory.length > 0) {
+      this.deathBags.push({
+        id: this.nextId('bag'),
+        x: this.px,
+        y: this.py,
+        day: this.day,
+        zone: z,
+        items: this.inventory.map((i) => ({ ...i })),
+      });
+      this.inventory = [];
+    }
+    this.openChestId = null;
     this.status = 'dead';
-    this.clearSave();
-    this.endTitle = 'La isla reclamó tu vida';
-    this.endSummary = `Sobreviviste ${this.day} ${this.day === 1 ? 'día' : 'días'} en Isla Cuervo.`;
+    this.endTitle = 'Caíste en la isla';
+    this.endSummary =
+      this.deathBags.length > 0
+        ? `Tus cosas quedaron en ${z}. Reaparece y sigue el haz dorado para recuperarlas.`
+        : `Sobreviviste hasta el día ${this.day}. Puedes reaparecer en tu campamento.`;
     this.audio.playHurt();
+    this.saveState();
   }
 
   private isNight(): boolean {
     const h = this.minutes / 60;
     return h >= 20 || h < 5.75;
   }
+
+  private computeMissionProgress(): MissionProgress[] {
+    const rescuedCount = this.villagers.filter((v) => v.rescued).length;
+    const valueById: Record<string, number> = {
+      m_gather_5: this.stats.resourcesGathered,
+      m_craft_3: this.stats.itemsCrafted,
+      m_chest_1: this.stats.chestsBuilt,
+      m_backpack_1: this.backpackLevel,
+      m_hunt_3: this.stats.creaturesDefeated,
+      m_house_1: this.stats.housesBuilt,
+      m_villager_1: rescuedCount,
+      m_upgrade_2: this.stats.upgradesMade,
+      m_armor_1: this.armorTier,
+      m_explore_5: this.visitedZones.length,
+      m_hunt_10: this.stats.creaturesDefeated,
+      m_village_3: rescuedCount,
+      m_gather_30: this.stats.resourcesGathered,
+    };
+    return MISSIONS.map((m) => {
+      const current = valueById[m.id] ?? 0;
+      const completed = current >= m.goal;
+      return {
+        id: m.id,
+        title: m.title,
+        description: m.description,
+        category: m.category,
+        current: Math.min(current, m.goal),
+        goal: m.goal,
+        completed,
+        claimed: this.claimedMissions.includes(m.id),
+        rewardText: m.rewardText,
+      };
+    });
+  }
+
+  // ===== MAIN UPDATE LOOP =====
 
   private update(dt: number) {
     this.elapsed += dt;
@@ -1472,8 +2372,16 @@ export class IslaCuervoGame {
       return;
     }
 
-    // Clocks, weather & tides (1 real sec = ~2.6 game minutes -> full day ~9 min)
-    this.minutes += dt * 2.6;
+    // Track visited zones for exploration mission
+    const curZone = zoneAt(this.px, this.py);
+    if (!this.visitedZones.includes(curZone)) {
+      this.visitedZones.push(curZone);
+      this.stats.zonesVisited = this.visitedZones.length;
+      this.showToast(`Zona descubierta: ${curZone}`);
+    }
+
+    // Clocks, weather & tides
+    this.minutes += dt * 2.4;
     if (this.minutes >= 24 * 60) {
       this.minutes -= 24 * 60;
       this.day += 1;
@@ -1484,14 +2392,7 @@ export class IslaCuervoGame {
     this.weatherTimer -= dt;
     if (this.weatherTimer <= 0) {
       const roll = Math.random();
-      this.weather =
-        roll < 0.48
-          ? 'Soleado'
-          : roll < 0.72
-            ? 'Lluvia tropical'
-            : roll < 0.88
-              ? 'Niebla'
-              : 'Tormenta';
+      this.weather = roll < 0.5 ? 'Soleado' : roll < 0.74 ? 'Lluvia tropical' : roll < 0.9 ? 'Niebla' : 'Tormenta';
       this.weatherTimer = 65 + Math.random() * 55;
       this.syncAmbienceNow();
       this.showToast(`Clima: ${this.weather}`);
@@ -1500,14 +2401,14 @@ export class IslaCuervoGame {
     if (this.weather === 'Tormenta') {
       this.nextLightning -= dt;
       if (this.nextLightning <= 0) {
-        this.lightningAlpha = 0.62;
+        this.lightningAlpha = 0.55;
         this.audio.playThunder();
-        this.nextLightning = 9 + Math.random() * 14;
+        this.nextLightning = 10 + Math.random() * 14;
       }
     }
     this.lightningAlpha = Math.max(0, this.lightningAlpha - dt * 1.45);
 
-    // Cooldowns & animations
+    // Cooldowns & timers
     this.attackCooldown = Math.max(0, this.attackCooldown - dt);
     this.swingTimer = Math.max(0, this.swingTimer - dt);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt);
@@ -1518,17 +2419,24 @@ export class IslaCuervoGame {
     this.nextBirdTimer -= dt;
     if (this.nextBirdTimer <= 0) {
       if (!this.isNight() && this.weather !== 'Tormenta') this.audio.playBird();
-      this.nextBirdTimer = 14 + Math.random() * 20;
+      this.nextBirdTimer = 18 + Math.random() * 24;
     }
-    this.syncAmbienceNow();
 
-    // Player movement (keyboard + mobile virtual joystick + Android TV D-pad/gamepad)
+    // Throttle ambience Web Audio updates to 3 Hz (huge CPU savings on TV!)
+    this.ambienceAccum += dt;
+    if (this.ambienceAccum >= 0.35) {
+      this.ambienceAccum = 0;
+      this.syncAmbienceNow();
+    }
+
+    // Player movement
+    const kb = this.settings.keyBindings;
     let mx = this.touchMoveX;
     let my = this.touchMoveY;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) my -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) my += 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) mx -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) mx += 1;
+    if (this.keys.has(kb.moveUp) || this.keys.has('ArrowUp')) my -= 1;
+    if (this.keys.has(kb.moveDown) || this.keys.has('ArrowDown')) my += 1;
+    if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) mx -= 1;
+    if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) mx += 1;
 
     let padSprint = false;
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -1540,21 +2448,21 @@ export class IslaCuervoGame {
         mx += ax;
         my += ay;
       }
-      if (pad.buttons[12]?.pressed) my -= 1; // D-pad Up
-      if (pad.buttons[13]?.pressed) my += 1; // D-pad Down
-      if (pad.buttons[14]?.pressed) mx -= 1; // D-pad Left
-      if (pad.buttons[15]?.pressed) mx += 1; // D-pad Right
+      if (pad.buttons[12]?.pressed) my -= 1;
+      if (pad.buttons[13]?.pressed) my += 1;
+      if (pad.buttons[14]?.pressed) mx -= 1;
+      if (pad.buttons[15]?.pressed) mx += 1;
       if (pad.buttons[6]?.pressed || pad.buttons[7]?.pressed) padSprint = true;
 
       const pressedNow = (idx: number) => Boolean(pad.buttons[idx]?.pressed);
       const justPressed = (idx: number) => pressedNow(idx) && !this.gamepadButtonsPrev[idx];
 
-      if (justPressed(0)) this.triggerAction(); // A / Cross / TV OK
-      if (justPressed(1)) this.triggerDash(); // B / Circle
-      if (justPressed(2)) this.quickUseFoodOrMed(); // X / Square
-      if (justPressed(9)) this.setPaused(true); // Start
+      if (justPressed(0)) this.triggerAction();
+      if (justPressed(1)) this.triggerDash();
+      if (justPressed(2)) this.quickUseFoodOrMed();
+      if (justPressed(9)) this.setPaused(true);
       if (justPressed(4) || justPressed(5)) {
-        const order: EquippedTool[] = ['mano', 'hacha', 'pico', 'lanza', 'antorcha'];
+        const order: EquippedTool[] = ['mano', 'hacha', 'pico', 'lanza', 'arco', 'antorcha'];
         const curIdx = order.indexOf(this.equipped);
         const dir = justPressed(5) ? 1 : -1;
         for (let step = 1; step <= order.length; step++) {
@@ -1564,6 +2472,7 @@ export class IslaCuervoGame {
             (next === 'hacha' && this.countItem('Hacha primitiva') > 0) ||
             (next === 'pico' && this.countItem('Pico de hueso') > 0) ||
             (next === 'lanza' && this.countItem('Lanza') > 0) ||
+            (next === 'arco' && this.countItem('Arco de caza') > 0) ||
             (next === 'antorcha' && this.countItem('Antorcha') > 0);
           if (owned) {
             this.equipTool(next);
@@ -1576,62 +2485,37 @@ export class IslaCuervoGame {
 
     const mag = Math.hypot(mx, my);
     const sprinting =
-      (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint || padSprint) &&
+      (this.keys.has(kb.sprint) || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.touchSprint || padSprint) &&
       this.energy > 5 &&
       mag > 0.1;
 
     if (this.dashTimer > 0) {
       this.dashTimer = Math.max(0, this.dashTimer - dt);
-      const dashSpeed = 430;
+      const dashSpeed = 435;
       this.movePlayerWithCollisions(this.dashDirX * dashSpeed * dt, this.dashDirY * dashSpeed * dt);
       this.pSpeedCur = dashSpeed;
-      if (Math.random() < dt * 28) {
-        this.particles.push({
-          x: this.px + (Math.random() - 0.5) * 10,
-          y: this.py + 8,
-          vx: -this.dashDirX * 45 + (Math.random() - 0.5) * 20,
-          vy: -this.dashDirY * 45 - 10,
-          size: 4 + Math.random() * 3,
-          color: 'rgba(218, 206, 180, 0.45)',
-          life: 0.35,
-          maxLife: 0.35,
-        });
-      }
     } else if (mag > 0.05) {
       const nx = mx / Math.max(1, mag);
       const ny = my / Math.max(1, mag);
-      const overweight = this.currentWeightKg() > this.maxWeightKg() ? 0.68 : 1;
-      const baseSpeed = (sprinting ? 245 : 170) * overweight;
-      const dx = nx * baseSpeed * dt;
-      const dy = ny * baseSpeed * dt;
-      this.movePlayerWithCollisions(dx, dy);
+      const overweight = this.currentWeightKg() > this.maxWeightKg() ? 0.7 : 1;
+      const baseSpeed = (sprinting ? 260 : 185) * overweight;
+      this.movePlayerWithCollisions(nx * baseSpeed * dt, ny * baseSpeed * dt);
       this.pFacing = Math.atan2(ny, nx);
       this.pWalkCycle += dt * (sprinting ? 14 : 9.5);
       this.pSpeedCur = baseSpeed;
-      if (sprinting) {
-        this.energy = Math.max(0, this.energy - dt * 7.5);
-        if (Math.random() < dt * 11) {
-          this.particles.push({
-            x: this.px - nx * 8 + (Math.random() - 0.5) * 6,
-            y: this.py + 9,
-            vx: -nx * 18 + (Math.random() - 0.5) * 16,
-            vy: -14 - Math.random() * 10,
-            size: 3 + Math.random() * 2.5,
-            color: zoneAt(this.px, this.py) === 'Manglar' ? 'rgba(90, 120, 96, 0.4)' : 'rgba(205, 188, 152, 0.4)',
-            life: 0.36,
-            maxLife: 0.36,
-          });
-        }
-      }
+      if (sprinting) this.energy = Math.max(0, this.energy - dt * 7);
+
       this.footprintAccum += dt;
-      if (this.footprintAccum >= (sprinting ? 0.2 : 0.3)) {
+      if (this.footprintAccum >= (sprinting ? 0.22 : 0.34)) {
         this.footprintAccum = 0;
-        const side = Math.sin(this.pWalkCycle) >= 0 ? 4 : -4;
-        const pxFoot = this.px - Math.sin(this.pFacing) * side;
-        const pyFoot = this.py + 8 + Math.cos(this.pFacing) * side * 0.4;
-        this.footprints.push({ x: pxFoot, y: pyFoot, angle: this.pFacing, life: 4.5 });
-        if (this.footprints.length > 34) this.footprints.shift();
-        this.audio.playFootstep(zoneAt(this.px, this.py), sprinting);
+        if (this.settings.quality !== 'tv_low') {
+          const side = Math.sin(this.pWalkCycle) >= 0 ? 4 : -4;
+          const pxFoot = this.px - Math.sin(this.pFacing) * side;
+          const pyFoot = this.py + 8 + Math.cos(this.pFacing) * side * 0.4;
+          this.footprints.push({ x: pxFoot, y: pyFoot, angle: this.pFacing, life: 4 });
+          if (this.footprints.length > 26) this.footprints.shift();
+        }
+        this.audio.playFootstep(curZone, sprinting);
       }
     } else {
       this.pSpeedCur = 0;
@@ -1649,39 +2533,41 @@ export class IslaCuervoGame {
       for (let i = 1; i < this.scarfTrail.length; i++) {
         const prev = this.scarfTrail[i - 1];
         const cur = this.scarfTrail[i];
-        cur.x += (prev.x - cur.x) * Math.min(1, dt * 16) + Math.sin(this.elapsed * 5 + i) * 0.3;
+        cur.x += (prev.x - cur.x) * Math.min(1, dt * 16) + Math.sin(this.elapsed * 5 + i) * 0.25;
         cur.y += (prev.y - cur.y) * Math.min(1, dt * 16);
       }
     }
 
     // Survival vitals decay
-    const nearFire = this.isNearActiveCampfire(140);
-    const nearShelter = this.isNearStructure('shelter', 110);
+    const nearFire = this.isNearActiveCampfire(145);
+    const nearHouse = this.isNearStructure('house', 140) || this.isNearStructure('big_house', 160);
+    const nearShelter = nearHouse || this.isNearStructure('shelter', 115);
     const night = this.isNight();
     const coldWet = this.weather === 'Tormenta' || this.weather === 'Lluvia tropical' || night;
 
-    this.hunger = Math.max(0, this.hunger - dt * 0.24);
-    this.thirst = Math.max(0, this.thirst - dt * 0.34);
+    this.hunger = Math.max(0, this.hunger - dt * 0.22);
+    this.thirst = Math.max(0, this.thirst - dt * 0.3);
     if (mag < 0.05) {
-      this.energy = Math.min(100, this.energy + dt * (nearFire ? 2.6 : 1.3));
+      this.energy = Math.min(100, this.energy + dt * (nearFire || nearHouse ? 3.2 : 1.5));
     }
 
-    if (nearFire || nearShelter) {
+    if (nearFire || nearShelter || this.armorTier >= 1) {
       this.temperature = 'Óptima';
-      this.sanity = Math.min(100, this.sanity + dt * 0.6);
-    } else if (coldWet && this.equipped !== 'antorcha') {
+      if (nearFire || nearHouse) this.sanity = Math.min(100, this.sanity + dt * 0.75);
+      if (nearHouse && this.health < 100) this.health = Math.min(100, this.health + dt * 0.5);
+    } else if (coldWet && this.equipped !== 'antorcha' && this.countItem('Linterna') <= 0) {
       this.temperature = 'Hipotermia';
-      this.sanity = Math.max(0, this.sanity - dt * (night ? 0.85 : 0.35));
-      this.health = Math.max(0, this.health - dt * 0.25);
+      this.sanity = Math.max(0, this.sanity - dt * (night ? 0.75 : 0.32));
+      this.health = Math.max(0, this.health - dt * 0.22);
     } else if (this.weather === 'Soleado' && this.minutes > 12 * 60 && this.minutes < 16 * 60) {
       this.temperature = 'Golpe de calor';
-      this.thirst = Math.max(0, this.thirst - dt * 0.22);
+      this.thirst = Math.max(0, this.thirst - dt * 0.2);
     } else {
       this.temperature = 'Óptima';
     }
 
-    if (this.hunger <= 0) this.health = Math.max(0, this.health - dt * 1.1);
-    if (this.thirst <= 0) this.health = Math.max(0, this.health - dt * 1.35);
+    if (this.hunger <= 0) this.health = Math.max(0, this.health - dt * 1.0);
+    if (this.thirst <= 0) this.health = Math.max(0, this.health - dt * 1.25);
 
     // Inventory spoilage
     for (const item of this.inventory) {
@@ -1694,47 +2580,30 @@ export class IslaCuervoGame {
       }
     }
 
-    // Structures (campfire fuel & ambient embers)
+    // Structures update (campfire, traps, gardens)
     for (const st of this.structures) {
       if (st.kind === 'campfire' && st.fuel > 0) {
-        st.fuel = Math.max(0, st.fuel - dt * (this.weather === 'Tormenta' ? 0.9 : 0.32));
-        if (Math.random() < dt * 7) {
-          this.particles.push({
-            x: st.x + (Math.random() - 0.5) * 14,
-            y: st.y - 6,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -32 - Math.random() * 28,
-            size: 2 + Math.random() * 2.5,
-            color: Math.random() < 0.5 ? '#f7b952' : '#d96734',
-            life: 0.45 + Math.random() * 0.4,
-            maxLife: 0.85,
-          });
-        }
-        // Soft rising smoke plume drifting with wind
-        if (Math.random() < dt * 3.8) {
-          this.particles.push({
-            x: st.x + (Math.random() - 0.5) * 10,
-            y: st.y - 18,
-            vx: 14 + Math.random() * 10,
-            vy: -28 - Math.random() * 14,
-            size: 6 + Math.random() * 6,
-            color: 'rgba(182, 188, 186, 0.34)',
-            life: 1.5 + Math.random() * 0.8,
-            maxLife: 2.3,
-          });
+        st.fuel = Math.max(0, st.fuel - dt * (this.weather === 'Tormenta' ? 0.85 : 0.28));
+        if (this.settings.showParticles && Math.random() < dt * 4.5) {
+          this.spawnParticles(st.x + (Math.random() - 0.5) * 10, st.y - 6, '#f7b952', 1);
         }
       } else if (st.kind === 'trap' && !st.trapCaught) {
         st.trapTimer = (st.trapTimer ?? 28) - dt;
         if (st.trapTimer <= 0) {
           st.trapCaught = true;
           this.addFloat(st.x, st.y - 24, '¡Trampa llena!', '#f2c779');
-          this.spawnParticles(st.x, st.y, '#e8c17d', 8);
           this.audio.playPickup();
+        }
+      } else if (st.kind === 'garden' && !st.gardenReady) {
+        st.gardenTimer = (st.gardenTimer ?? 35) - dt;
+        if (st.gardenTimer <= 0) {
+          st.gardenReady = true;
+          this.addFloat(st.x, st.y - 24, '¡Huerto listo!', '#8fd19e');
         }
       }
     }
 
-    // Respawning resource nodes & hit feedback
+    // Respawning resource nodes
     for (const r of this.resources) {
       if (r.hitFlash > 0) r.hitFlash = Math.max(0, r.hitFlash - dt);
       if (r.shake > 0) r.shake = Math.max(0, r.shake - dt);
@@ -1749,7 +2618,6 @@ export class IslaCuervoGame {
       if (t - dt <= 0) this.dropCooldowns.delete(id);
       else this.dropCooldowns.set(id, t - dt);
     }
-
     for (let i = this.groundDrops.length - 1; i >= 0; i--) {
       const d = this.groundDrops[i];
       d.bobPhase += dt * 4;
@@ -1769,44 +2637,62 @@ export class IslaCuervoGame {
       }
     }
 
-    // Nocturnal shadow predator spawning (faster if player carries raw meat!)
+    // Projectiles update
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.life -= dt;
+      pr.x += pr.vx * dt;
+      pr.y += pr.vy * dt;
+      let hit = false;
+      for (const c of this.creatures) {
+        if (Math.hypot(c.x - pr.x, c.y - pr.y) < c.radius + 10) {
+          this.damageCreature(c, pr.damage, '#ffe29e');
+          hit = true;
+          break;
+        }
+      }
+      if (hit || pr.life <= 0) this.projectiles.splice(i, 1);
+    }
+
+    // Nocturnal shadow & specter predator spawning
     const hasRawMeat = this.countItem('Carne cruda') > 0;
     if (night) {
-      this.shadowSpawnTimer -= dt * (hasRawMeat ? 1.85 : 1);
+      this.shadowSpawnTimer -= dt * (hasRawMeat ? 1.7 : 1);
       if (this.shadowSpawnTimer <= 0) {
-        this.shadowSpawnTimer = 28 + Math.random() * 14;
-        const activeShadows = this.creatures.filter((c) => c.kind === 'shadow').length;
-        if (activeShadows < 2) {
+        this.shadowSpawnTimer = 30 + Math.random() * 14;
+        const activeShadows = this.creatures.filter((c) => c.kind === 'shadow' || c.kind === 'specter').length;
+        if (activeShadows < 3) {
           const ang = Math.random() * Math.PI * 2;
-          const sx = Math.max(200, Math.min(WORLD_W - 200, this.px + Math.cos(ang) * 380));
-          const sy = Math.max(200, Math.min(WORLD_H - 200, this.py + Math.sin(ang) * 380));
+          const sx = Math.max(200, Math.min(WORLD_W - 200, this.px + Math.cos(ang) * 420));
+          const sy = Math.max(200, Math.min(WORLD_H - 200, this.py + Math.sin(ang) * 420));
+          const isSpecter = Math.random() < 0.45;
           this.creatures.push({
-            id: this.nextId('sh'),
-            kind: 'shadow',
-            name: 'Acechador nocturno',
+            id: this.nextId(isSpecter ? 'sp' : 'sh'),
+            kind: isSpecter ? 'specter' : 'shadow',
+            name: isSpecter ? 'Espectro antiguo' : 'Acechador nocturno',
             x: sx,
             y: sy,
             homeX: sx,
             homeY: sy,
             vx: 0,
             vy: 0,
-            radius: 17,
-            hp: 46,
-            maxHp: 46,
-            damage: 16,
-            speed: 132,
+            radius: isSpecter ? 19 : 17,
+            hp: isSpecter ? 68 : 48,
+            maxHp: isSpecter ? 68 : 48,
+            damage: isSpecter ? 20 : 16,
+            speed: isSpecter ? 124 : 132,
             aggressive: true,
             state: 'chase',
             stateTimer: 4,
             hitFlash: 0,
             facing: 0,
           });
-          this.showToast('Algo acecha en la oscuridad... usa fuego o antorcha');
+          this.showToast('Algo acecha en la oscuridad... usa luz o arco');
         }
       }
     }
 
-    // Creatures AI
+    this.updateVillagers(dt);
     this.updateCreatures(dt, hasRawMeat);
 
     // Particles & floating texts
@@ -1836,13 +2722,118 @@ export class IslaCuervoGame {
     this.camX += (this.px - this.camX) * Math.min(1, dt * 8.5);
     this.camY += (this.py - this.camY) * Math.min(1, dt * 8.5);
 
-    this.activeTarget = this.findNearestTarget(86);
+    this.activeTarget = this.findNearestTarget(92);
     this.checkDeath();
 
     this.saveAccum += dt;
-    if (this.saveAccum >= 15) {
+    if (this.saveAccum >= 18) {
       this.saveAccum = 0;
       this.saveState();
+    }
+  }
+
+  private updateVillagers(dt: number) {
+    for (const v of this.villagers) {
+      if (v.speechTimer > 0) v.speechTimer -= dt;
+      if (v.actionCooldown > 0) v.actionCooldown -= dt;
+      if (!v.rescued) continue;
+
+      const home = this.structures.find((s) => s.id === v.homeStructureId);
+      const anchorX = home ? home.x : CAMP_X;
+      const anchorY = home ? home.y + 72 : CAMP_Y + 40;
+
+      // Role tasks
+      v.taskTimer -= dt;
+      if (v.taskTimer <= 0) {
+        if (v.role === 'recolector') {
+          v.taskTimer = 26;
+          const loot = ['Madera', 'Fibra', 'Piedra', 'Madera seca'][Math.floor(Math.random() * 4)];
+          const chest = this.structures.find((s) => s.kind === 'chest');
+          if (chest && chest.chestItems && this.chestWeightKg(chest) < CHEST_MAX_WEIGHT_KG - 2) {
+            const ex = chest.chestItems.find((i) => i.name === loot);
+            if (ex) ex.quantity += 1;
+            else {
+              const meta = ITEM_META[loot];
+              chest.chestItems.push({
+                id: this.nextId('ci'),
+                name: loot,
+                quantity: 1,
+                unitWeightKg: meta.unitWeightKg,
+                category: meta.category,
+                condition: meta.condition,
+              });
+            }
+            v.speech = `+1 ${loot} al cofre`;
+          } else {
+            this.spawnDrop(v.x, v.y + 10, loot, 1);
+            v.speech = `Dejé ${loot}`;
+          }
+          v.speechTimer = 3.2;
+        } else if (v.role === 'medico') {
+          v.taskTimer = 24;
+          const dPlayer = Math.hypot(this.px - v.x, this.py - v.y);
+          if (dPlayer < 260 && this.health < 95) {
+            this.health = Math.min(100, this.health + 14);
+            this.addFloat(this.px, this.py - 32, `+14 Salud (${v.name})`, '#7fd196');
+            v.speech = '¡Listo, ya mejoras!';
+            v.speechTimer = 3;
+          } else {
+            this.spawnDrop(v.x, v.y + 10, 'Hierbas medicinales', 1);
+            v.speech = 'Recogí hierbas';
+            v.speechTimer = 2.8;
+          }
+        } else if (v.role === 'cazador') {
+          v.taskTimer = 22;
+          const loot = Math.random() < 0.65 ? 'Carne cruda' : 'Piel';
+          this.spawnDrop(v.x, v.y + 10, loot, 1);
+          v.speech = `Cacé ${loot}`;
+          v.speechTimer = 2.8;
+        }
+      }
+
+      // Hunter shoots nearby aggressive creatures!
+      if (v.role === 'cazador' && v.actionCooldown <= 0) {
+        const threat = this.creatures.find(
+          (c) => c.aggressive && Math.hypot(c.x - v.x, c.y - v.y) < 300,
+        );
+        if (threat) {
+          const ang = Math.atan2(threat.y - v.y, threat.x - v.x);
+          this.projectiles.push({
+            id: this.nextId('pr'),
+            x: v.x,
+            y: v.y - 8,
+            vx: Math.cos(ang) * 440,
+            vy: Math.sin(ang) * 440,
+            damage: 16,
+            life: 0.9,
+            fromPlayer: true,
+            color: '#f2c779',
+          });
+          v.actionCooldown = 1.9;
+        }
+      }
+
+      // Gentle patrol around home / camp
+      const dx = anchorX - v.x;
+      const dy = anchorY - v.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 140) {
+        v.vx = (dx / dist) * 58;
+        v.vy = (dy / dist) * 58;
+      } else if (Math.random() < dt * 0.45) {
+        const a = Math.random() * Math.PI * 2;
+        const move = Math.random() < 0.55;
+        v.vx = move ? Math.cos(a) * 34 : 0;
+        v.vy = move ? Math.sin(a) * 34 : 0;
+      }
+      const nx = v.x + v.vx * dt;
+      const ny = v.y + v.vy * dt;
+      if (isWalkable(nx, v.y, this.tide)) v.x = nx;
+      if (isWalkable(v.x, ny, this.tide)) v.y = ny;
+      if (Math.hypot(v.vx, v.vy) > 4) {
+        v.walkCycle += dt * 7;
+        v.facing = Math.atan2(v.vy, v.vx);
+      }
     }
   }
 
@@ -1854,8 +2845,7 @@ export class IslaCuervoGame {
       c.hitFlash = Math.max(0, c.hitFlash - dt);
       c.stateTimer -= dt;
 
-      // Shadow creatures vanish in daylight
-      if (c.kind === 'shadow' && !this.isNight()) {
+      if ((c.kind === 'shadow' || c.kind === 'specter') && !this.isNight()) {
         this.creatures.splice(i, 1);
         continue;
       }
@@ -1863,13 +2853,16 @@ export class IslaCuervoGame {
       const dx = this.px - c.x;
       const dy = this.py - c.y;
       const dist = Math.hypot(dx, dy);
-      const aggroRadius = c.kind === 'shadow' ? 420 : hasRawMeat ? 235 : 175;
+      const isNightMob = c.kind === 'shadow' || c.kind === 'specter';
+      // Skip detailed AI on faraway creatures in TV mode for performance!
+      if (!isNightMob && dist > 1150) continue;
 
-      // Fire/torch repels shadow creatures
+      const aggroRadius = isNightMob ? 430 : c.boss ? 280 : hasRawMeat ? 240 : 185;
+
       const fireRepel = this.structures.find(
-        (s) => s.kind === 'campfire' && s.fuel > 0 && Math.hypot(c.x - s.x, c.y - s.y) < 130,
+        (s) => s.kind === 'campfire' && s.fuel > 0 && Math.hypot(c.x - s.x, c.y - s.y) < 135,
       );
-      if (c.kind === 'shadow' && (fireRepel || (playerTorch && dist < 115))) {
+      if (isNightMob && (fireRepel || (playerTorch && dist < 120))) {
         const rx = fireRepel ? c.x - fireRepel.x : c.x - this.px;
         const ry = fireRepel ? c.y - fireRepel.y : c.y - this.py;
         const rLen = Math.max(1, Math.hypot(rx, ry));
@@ -1881,17 +2874,17 @@ export class IslaCuervoGame {
         const ang = Math.atan2(c.y - this.py, c.x - this.px);
         c.vx = Math.cos(ang) * c.speed;
         c.vy = Math.sin(ang) * c.speed;
-        if (c.stateTimer <= 0 || dist > 260) c.state = 'wander';
+        if (c.stateTimer <= 0 || dist > 280) c.state = 'wander';
       } else if (c.aggressive && dist < aggroRadius && c.state !== 'cooldown' && c.state !== 'windup') {
         c.state = 'chase';
       }
 
       if (c.state === 'chase') {
-        if (dist > aggroRadius * 1.45 && c.kind !== 'shadow') {
+        if (dist > aggroRadius * 1.5 && !isNightMob) {
           c.state = 'wander';
-        } else if (dist < c.radius + 32) {
+        } else if (dist < c.radius + 34) {
           c.state = 'windup';
-          c.stateTimer = 0.42;
+          c.stateTimer = c.boss ? 0.56 : 0.42;
           c.vx = 0;
           c.vy = 0;
           if (c.aggressive) this.audio.playGrowl();
@@ -1902,28 +2895,31 @@ export class IslaCuervoGame {
         }
       } else if (c.state === 'windup') {
         if (c.stateTimer <= 0) {
-          // Player is invulnerable while dodge rolling!
-          if (dist < c.radius + 46 && this.dashTimer <= 0) {
+          if (dist < c.radius + 48 && this.dashTimer <= 0) {
             const hasShield = this.countItem('Escudo de corteza') > 0;
-            const dmg = hasShield ? Math.max(2, Math.round(c.damage * 0.65)) : c.damage;
+            let reduction = ARMOR_REDUCTION[this.armorTier] ?? 0;
+            if (this.hasHelmet) reduction += 0.12;
+            if (hasShield) reduction += 0.22 + this.gearLevels.escudo * 0.08;
+            reduction = Math.min(0.85, reduction);
+            const dmg = Math.max(2, Math.round(c.damage * (1 - reduction)));
             this.health = Math.max(0, this.health - dmg);
-            this.hurtFlash = 0.28;
-            this.shakeMag = Math.max(this.shakeMag, hasShield ? 4.2 : 6.5);
+            this.hurtFlash = 0.26;
+            if (this.settings.cameraShake) this.shakeMag = Math.max(this.shakeMag, reduction > 0.3 ? 3.5 : 6.2);
             this.addFloat(
               this.px,
               this.py - 32,
-              hasShield ? `-${dmg} (Escudo)` : `-${dmg}`,
-              hasShield ? '#f2c779' : '#e06b5c',
+              reduction > 0 ? `-${dmg} (Def)` : `-${dmg}`,
+              reduction > 0 ? '#f2c779' : '#e06b5c',
             );
             this.audio.playHurt();
-            if (Math.random() < (hasShield ? 0.18 : 0.35) && this.injuries.length < 3 && c.kind !== 'shadow') {
+            if (this.armorTier < 3 && Math.random() < (hasShield ? 0.14 : 0.28) && this.injuries.length < 3 && !isNightMob) {
               this.injuries.push(`Mordedura de ${c.name.toLowerCase()}`);
             }
-          } else if (dist < c.radius + 46 && this.dashTimer > 0) {
+          } else if (dist < c.radius + 48 && this.dashTimer > 0) {
             this.addFloat(this.px, this.py - 34, '¡Esquivado!', '#7fd196');
           }
           c.state = 'cooldown';
-          c.stateTimer = 0.9;
+          c.stateTimer = c.boss ? 1.1 : 0.9;
         }
       } else if (c.state === 'cooldown') {
         c.vx *= 0.85;
@@ -1938,8 +2934,7 @@ export class IslaCuervoGame {
           c.vy = moving ? Math.sin(ang) * c.speed * 0.42 : 0;
           c.stateTimer = 1.6 + Math.random() * 2.5;
         }
-        // Passive creatures flee if player gets very close
-        if (!c.aggressive && dist < 85 && c.kind === 'deer') {
+        if (!c.aggressive && dist < 85 && (c.kind === 'deer' || c.kind === 'rabbit' || c.kind === 'parrot')) {
           c.state = 'flee';
           c.stateTimer = 2.0;
         }
@@ -1947,9 +2942,9 @@ export class IslaCuervoGame {
 
       const nx = c.x + c.vx * dt;
       const ny = c.y + c.vy * dt;
-      if (isWalkable(nx, c.y, this.tide) || c.kind === 'shadow') c.x = nx;
+      if (isWalkable(nx, c.y, this.tide) || isNightMob) c.x = nx;
       else c.vx = -c.vx;
-      if (isWalkable(c.x, ny, this.tide) || c.kind === 'shadow') c.y = ny;
+      if (isWalkable(c.x, ny, this.tide) || isNightMob) c.y = ny;
       else c.vy = -c.vy;
     }
   }
@@ -1963,7 +2958,8 @@ export class IslaCuervoGame {
           r.kind === 'herb' ||
           r.kind === 'driftwood' ||
           r.kind === 'shell_pile' ||
-          r.kind === 'mushroom_patch'
+          r.kind === 'mushroom_patch' ||
+          r.kind === 'carrot_patch'
         ) {
           continue;
         }
@@ -1979,8 +2975,8 @@ export class IslaCuervoGame {
   // ===== RENDERING =====
 
   private render() {
-    const shakeX = this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
-    const shakeY = this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    const shakeX = this.settings.cameraShake && this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
+    const shakeY = this.settings.cameraShake && this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
 
     this.renderer.render(this.ctx, {
       w: this.viewW,
@@ -1998,8 +2994,14 @@ export class IslaCuervoGame {
       pFacing: this.pFacing,
       pWalkCycle: this.pWalkCycle,
       pSpeedCur: this.pSpeedCur,
-      hasBackpack: this.hasBackpack,
+      backpackLevel: this.backpackLevel,
+      armorTier: this.armorTier,
+      hasHelmet: this.hasHelmet,
+      hasShield: this.countItem('Escudo de corteza') > 0,
+      hasLantern: this.countItem('Linterna') > 0,
+      hasCompass: this.countItem('Brújula') > 0,
       equipped: this.equipped,
+      gearLevels: this.gearLevels,
       swingTimer: this.swingTimer,
       swingDuration: this.swingDuration,
       swingAngle: this.swingAngle,
@@ -2015,12 +3017,16 @@ export class IslaCuervoGame {
       structures: this.structures,
       escapeSites: this.escapeSites,
       groundDrops: this.groundDrops,
+      deathBags: this.deathBags,
       creatures: this.creatures,
+      villagers: this.villagers,
+      projectiles: this.projectiles,
       particles: this.particles,
       floatingTexts: this.floatingTexts,
       activeTarget: this.activeTarget,
       status: this.status,
       rainDrops: this.rainDrops,
+      settings: this.settings,
     });
   }
 
@@ -2038,6 +3044,18 @@ export class IslaCuervoGame {
       escape[s.id] = { stage: s.stage, maxStage: s.maxStage, label: s.label };
     }
 
+    const chest = this.openChestId
+      ? this.structures.find((s) => s.id === this.openChestId && s.kind === 'chest')
+      : undefined;
+    const missions = this.computeMissionProgress();
+    const claimableMissionsCount = missions.filter((mi) => mi.completed && !mi.claimed).length;
+
+    let nearestBag: number | null = null;
+    for (const bag of this.deathBags) {
+      const d = Math.round(Math.hypot(bag.x - this.px, bag.y - this.py) / 10);
+      if (nearestBag === null || d < nearestBag) nearestBag = d;
+    }
+
     this.onSnapshot({
       status: this.status,
       day: this.day,
@@ -2046,6 +3064,7 @@ export class IslaCuervoGame {
       weather: this.weather,
       tide: this.tide,
       zone: zoneAt(this.px, this.py),
+      fps: Math.round(this.fpsSmoothed),
       health: Math.round(this.health),
       energy: Math.round(this.energy),
       hunger: Math.round(this.hunger),
@@ -2054,17 +3073,44 @@ export class IslaCuervoGame {
       temperature: this.temperature,
       weightKg: this.currentWeightKg(),
       maxWeightKg: this.maxWeightKg(),
-      hasBackpack: this.hasBackpack,
+      backpackLevel: this.backpackLevel,
+      armorTier: this.armorTier,
+      hasHelmet: this.hasHelmet,
       hasShield: this.countItem('Escudo de corteza') > 0,
+      hasLantern: this.countItem('Linterna') > 0,
+      hasCompass: this.countItem('Brújula') > 0,
       hasRawMeat: this.countItem('Carne cruda') > 0,
-      nearCampfire: this.isNearActiveCampfire(140),
-      nearShelter: this.isNearStructure('shelter', 110),
+      hasBackpack: this.backpackLevel > 0,
+      nearCampfire: this.isNearActiveCampfire(145),
+      nearShelter: this.isNearStructure('shelter', 115) || this.isNearStructure('house', 140) || this.isNearStructure('big_house', 160),
       equipped: this.equipped,
+      gearLevels: { ...this.gearLevels },
       injuries: [...this.injuries],
       inventory: this.inventory.map((i) => ({ ...i })),
       escape,
       activePrompt: this.activeTarget ? this.activeTarget.label : null,
       toast: this.toast,
+      openChestId: chest ? chest.id : null,
+      openChestLabel: chest?.label ?? 'Cofre',
+      openChestItems: chest?.chestItems ? chest.chestItems.map((i) => ({ ...i })) : [],
+      chestMaxWeightKg: CHEST_MAX_WEIGHT_KG,
+      chestWeightKg: chest ? this.chestWeightKg(chest) : 0,
+      villagers: this.villagers
+        .filter((v) => v.rescued)
+        .map((v) => ({
+          id: v.id,
+          name: v.name,
+          role: v.role,
+          hp: v.hp,
+          maxHp: v.maxHp,
+          speech: v.speechTimer > 0 ? v.speech : undefined,
+        })),
+      houseCount: this.getHouseCount(),
+      villagerCapacity: this.getVillagerCapacity(),
+      deathBagCount: this.deathBags.length,
+      nearestDeathBagDist: nearestBag,
+      missions,
+      claimableMissionsCount,
       stats: { ...this.stats },
       endTitle: this.endTitle,
       endSummary: this.endSummary,
@@ -2072,20 +3118,31 @@ export class IslaCuervoGame {
       audioOn: this.audio.isEnabled(),
       hasSave: this.hasSave,
       savedDay: this.savedDay,
+      settings: {
+        ...this.settings,
+        keyBindings: { ...this.settings.keyBindings },
+      },
     });
   }
 
   private loop = (now: number) => {
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
-    this.lastFrame = now;
+    const minFrameMs = this.settings.fpsLimit === 30 ? 31 : 0;
+    const elapsedSinceLogic = now - this.lastLogicFrame;
+    if (elapsedSinceLogic >= minFrameMs) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
+      this.lastFrame = now;
+      this.lastLogicFrame = now;
+      this.fpsSmoothed = this.fpsSmoothed * 0.9 + (1 / dt) * 0.1;
 
-    this.update(dt);
-    this.render();
+      this.update(dt);
+      this.render();
 
-    this.snapshotAccum += dt;
-    if (this.snapshotAccum >= SNAPSHOT_INTERVAL && this.status === 'playing') {
-      this.snapshotAccum = 0;
-      this.emitSnapshot();
+      const snapInterval = this.settings.quality === 'tv_low' ? 0.25 : 0.14;
+      this.snapshotAccum += dt;
+      if (this.snapshotAccum >= snapInterval && this.status === 'playing') {
+        this.snapshotAccum = 0;
+        this.emitSnapshot();
+      }
     }
 
     this.rafId = requestAnimationFrame(this.loop);
@@ -2095,7 +3152,12 @@ export class IslaCuervoGame {
     const parent = this.canvas.parentElement;
     const width = parent ? parent.clientWidth : window.innerWidth;
     const height = parent ? parent.clientHeight : window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr: number;
+    if (this.settings.resolutionScale === '0.75') dpr = 0.75;
+    else if (this.settings.resolutionScale === '1.0') dpr = 1;
+    else if (this.settings.resolutionScale === '1.25') dpr = 1.25;
+    else dpr = Math.min(window.devicePixelRatio || 1, 2);
+
     this.viewW = Math.max(320, width);
     this.viewH = Math.max(320, height);
     this.canvas.width = Math.round(this.viewW * dpr);
@@ -2105,12 +3167,10 @@ export class IslaCuervoGame {
 
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.modalOpen) return;
+    const kb = this.settings.keyBindings;
     if (this.status !== 'playing') {
       if (
-        (e.code === 'Escape' ||
-          e.code === 'KeyP' ||
-          e.key === 'GoBack' ||
-          e.key === 'BrowserBack') &&
+        (e.code === 'Escape' || e.code === kb.pause || e.key === 'GoBack' || e.key === 'BrowserBack') &&
         this.status === 'paused'
       ) {
         this.setPaused(false);
@@ -2132,7 +3192,7 @@ export class IslaCuervoGame {
 
     this.keys.add(e.code);
 
-    if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+    if (e.code === kb.action || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       this.triggerAction();
     } else if (e.code === 'Digit1') {
       this.equipTool('mano');
@@ -2143,16 +3203,18 @@ export class IslaCuervoGame {
     } else if (e.code === 'Digit4') {
       this.equipTool('lanza');
     } else if (e.code === 'Digit5') {
-      this.equipTool('antorcha');
+      this.equipTool('arco');
     } else if (e.code === 'Digit6') {
+      this.equipTool('antorcha');
+    } else if (e.code === kb.quickUse || e.code === 'Digit7') {
       this.quickUseFoodOrMed();
-    } else if (e.code === 'KeyQ') {
+    } else if (e.code === kb.dash) {
       this.triggerDash();
-    } else if (e.code === 'KeyR') {
+    } else if (e.code === kb.sleep) {
       this.sleep();
     } else if (
       e.code === 'Escape' ||
-      e.code === 'KeyP' ||
+      e.code === kb.pause ||
       e.key === 'GoBack' ||
       e.key === 'BrowserBack' ||
       e.code === 'Backspace'

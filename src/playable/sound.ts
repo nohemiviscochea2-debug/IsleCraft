@@ -417,6 +417,17 @@ export class PlayableAudio {
     this.tone(659.25, 880, 0.65, 'sine', 0.13, 0.46);
   }
 
+  public playSit() {
+    this.noiseBurst(420, 0.85, 0.11, 0.085, 0, false);
+    this.tone(260, 190, 0.11, 'sine', 0.06);
+  }
+
+  public playDismantle() {
+    this.tone(190, 88, 0.13, 'triangle', 0.16);
+    this.noiseBurst(640, 1.1, 0.11, 0.12, 0.02, false);
+    this.tone(330, 220, 0.09, 'sine', 0.08, 0.06);
+  }
+
   public dispose() {
     if (this.ctx) {
       void this.ctx.close();

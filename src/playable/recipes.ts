@@ -63,6 +63,14 @@ export const ITEM_META: Record<string, ItemMeta> = {
   'Colmillo': { unitWeightKg: 0.2, category: 'Materiales', condition: 'Fresco' },
   'Caparazón': { unitWeightKg: 0.65, category: 'Materiales', condition: 'Fresco' },
   'Veneno': { unitWeightKg: 0.12, category: 'Materiales', condition: 'Fresco' },
+  'Madera de palma': { unitWeightKg: 0.65, category: 'Materiales', condition: 'Fresco' },
+  'Madera de roble': { unitWeightKg: 0.85, category: 'Materiales', condition: 'Fresco' },
+  'Madera de manglar': { unitWeightKg: 0.78, category: 'Materiales', condition: 'Fresco' },
+  'Madera de ceniza': { unitWeightKg: 0.9, category: 'Materiales', condition: 'Fresco' },
+  'Tablones': { unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  'Clavos de hierro': { unitWeightKg: 0.14, category: 'Materiales', condition: 'Fresco' },
+  'Sal marina': { unitWeightKg: 0.18, category: 'Materiales', condition: 'Fresco' },
+  'Miel silvestre': { unitWeightKg: 0.28, category: 'Comida y agua', condition: 'Fresco' },
 
   // Comida y agua
   'Coco': { unitWeightKg: 0.65, category: 'Comida y agua', condition: 'Fresco' },
@@ -82,10 +90,20 @@ export const ITEM_META: Record<string, ItemMeta> = {
   'Seta silvestre': { unitWeightKg: 0.16, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 220 },
   'Sopa de setas': { unitWeightKg: 0.38, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 420 },
   'Ensalada tropical': { unitWeightKg: 0.32, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 360 },
+  'Pescado salado': { unitWeightKg: 0.36, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 680 },
+  'Cangrejo asado': { unitWeightKg: 0.32, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 440 },
+  'Pan de coco': { unitWeightKg: 0.34, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 500 },
+  'Bollo de miel': { unitWeightKg: 0.26, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 480 },
+  'Brocheta real': { unitWeightKg: 0.44, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 460 },
+  'Guiso del bosque': { unitWeightKg: 0.48, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 520 },
+  'Pastel de bayas': { unitWeightKg: 0.4, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 440 },
+  'Jugo tropical': { unitWeightKg: 0.35, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 380 },
+  'Fruta confitada': { unitWeightKg: 0.22, category: 'Comida y agua', condition: 'Fresco', spoilSeconds: 620 },
 
   // Medicina
   'Vendaje': { unitWeightKg: 0.15, category: 'Medicina', condition: 'Fresco' },
   'Infusión herbal': { unitWeightKg: 0.28, category: 'Medicina', condition: 'Fresco' },
+  'Té calmante': { unitWeightKg: 0.28, category: 'Medicina', condition: 'Fresco' },
   'Antiséptico': { unitWeightKg: 0.22, category: 'Medicina', condition: 'Fresco' },
   'Poción de vida': { unitWeightKg: 0.25, category: 'Medicina', condition: 'Fresco' },
   'Poción de vigor': { unitWeightKg: 0.25, category: 'Medicina', condition: 'Fresco' },
@@ -397,6 +415,83 @@ export const UPGRADE_TRACKS: Record<
 };
 
 export const RECIPES: CraftingRecipe[] = [
+  // ===== MUEBLES Y HOGAR =====
+  {
+    id: 'silla',
+    name: 'Silla de madera',
+    category: 'Muebles',
+    description: 'Siéntate para descansar y come con +25% bono junto a una mesa.',
+    energyCost: 5,
+    ingredients: [
+      { name: 'Tablones', quantity: 2 },
+      { name: 'Cuerda', quantity: 1 },
+    ],
+    structureKind: 'chair',
+  },
+  {
+    id: 'mesa',
+    name: 'Mesa de madera',
+    category: 'Muebles',
+    description: 'Al sentarte cerca puedes disfrutar un banquete (+25% comida y moral).',
+    energyCost: 7,
+    ingredients: [
+      { name: 'Tablones', quantity: 4 },
+      { name: 'Madera de roble', quantity: 1 },
+    ],
+    structureKind: 'table',
+  },
+  {
+    id: 'banco',
+    name: 'Banco de jardín',
+    category: 'Muebles',
+    description: 'Banco amplio para sentarte junto a la fogata o el huerto.',
+    energyCost: 6,
+    ingredients: [
+      { name: 'Madera de palma', quantity: 2 },
+      { name: 'Tablones', quantity: 2 },
+    ],
+    structureKind: 'bench',
+  },
+  {
+    id: 'cama',
+    name: 'Cama artesanal',
+    category: 'Muebles',
+    description: 'Acuéstate para descansar o dormir. Marca tu punto de reaparición.',
+    energyCost: 11,
+    ingredients: [
+      { name: 'Tablones', quantity: 4 },
+      { name: 'Tela de naufragio', quantity: 2 },
+      { name: 'Fibra', quantity: 4 },
+      { name: 'Cuerda', quantity: 1 },
+    ],
+    structureKind: 'bed',
+  },
+  {
+    id: 'farol',
+    name: 'Farol de pie',
+    category: 'Muebles',
+    description: 'Luz cálida permanente para iluminar tu casa y comedor de noche.',
+    energyCost: 6,
+    ingredients: [
+      { name: 'Madera de ceniza', quantity: 1 },
+      { name: 'Resina', quantity: 2 },
+      { name: 'Piedra', quantity: 2 },
+    ],
+    structureKind: 'lamp',
+  },
+  {
+    id: 'alfombra',
+    name: 'Alfombra tejida',
+    category: 'Muebles',
+    description: 'Decora tu hogar y suma comodidad al descansar cerca.',
+    energyCost: 5,
+    ingredients: [
+      { name: 'Fibra', quantity: 4 },
+      { name: 'Seda', quantity: 1 },
+    ],
+    structureKind: 'rug',
+  },
+
   // ===== ALDEA Y CONSTRUCCIÓN =====
   {
     id: 'cofre',
@@ -730,6 +825,61 @@ export const RECIPES: CraftingRecipe[] = [
     ],
     resultItem: { name: 'Lingote de hierro', quantity: 1, unitWeightKg: 0.75, category: 'Materiales', condition: 'Fresco' },
   },
+  {
+    id: 'tablones_madera',
+    name: 'Tablones (×2)',
+    category: 'Materiales',
+    description: 'Corta 2 de madera común en tablones para muebles y camas.',
+    energyCost: 3,
+    ingredients: [{ name: 'Madera', quantity: 2 }],
+    resultItem: { name: 'Tablones', quantity: 2, unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  },
+  {
+    id: 'tablones_roble',
+    name: 'Tablones de roble (×3)',
+    category: 'Materiales',
+    description: 'Convierte madera fina de roble en 3 tablones resistentes.',
+    energyCost: 3,
+    ingredients: [{ name: 'Madera de roble', quantity: 1 }],
+    resultItem: { name: 'Tablones', quantity: 3, unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  },
+  {
+    id: 'tablones_palma',
+    name: 'Tablones de palma (×2)',
+    category: 'Materiales',
+    description: 'Sierra madera de palma ligera en 2 tablones útiles.',
+    energyCost: 2,
+    ingredients: [{ name: 'Madera de palma', quantity: 1 }],
+    resultItem: { name: 'Tablones', quantity: 2, unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  },
+  {
+    id: 'tablones_manglar',
+    name: 'Tablones de manglar (×3)',
+    category: 'Materiales',
+    description: 'Madera húmeda y densa rendidora para construir muebles.',
+    energyCost: 3,
+    ingredients: [{ name: 'Madera de manglar', quantity: 1 }],
+    resultItem: { name: 'Tablones', quantity: 3, unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  },
+  {
+    id: 'tablones_ceniza',
+    name: 'Tablones de ceniza (×4)',
+    category: 'Materiales',
+    description: 'Madera volcánica noble de gran rendimiento.',
+    energyCost: 3,
+    ingredients: [{ name: 'Madera de ceniza', quantity: 1 }],
+    resultItem: { name: 'Tablones', quantity: 4, unitWeightKg: 0.45, category: 'Materiales', condition: 'Fresco' },
+  },
+  {
+    id: 'clavos_hierro',
+    name: 'Clavos de hierro (×4)',
+    category: 'Materiales',
+    description: 'Requiere fogata. Útiles para reforzar muebles y mejoras.',
+    energyCost: 4,
+    requiresCampfire: true,
+    ingredients: [{ name: 'Lingote de hierro', quantity: 1 }],
+    resultItem: { name: 'Clavos de hierro', quantity: 4, unitWeightKg: 0.14, category: 'Materiales', condition: 'Fresco' },
+  },
 
   // ===== COMIDA Y AGUA =====
   {
@@ -798,6 +948,125 @@ export const RECIPES: CraftingRecipe[] = [
     ],
     resultItem: { name: 'Sopa de setas', quantity: 1, unitWeightKg: 0.38, category: 'Comida y agua', condition: 'Fresco' },
   },
+  {
+    id: 'pescado_salado',
+    name: 'Pescado salado',
+    category: 'Comida y agua',
+    description: 'Dura muchísimo sin pudrirse: +36 HAM, +14 EN y +8 Cordura.',
+    energyCost: 2,
+    ingredients: [
+      { name: 'Pescado fresco', quantity: 1 },
+      { name: 'Sal marina', quantity: 1 },
+    ],
+    resultItem: { name: 'Pescado salado', quantity: 1, unitWeightKg: 0.36, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'cangrejo_asado',
+    name: 'Asar cangrejo',
+    category: 'Comida y agua',
+    description: 'Requiere fogata. +34 HAM, +16 EN y +8 Cordura.',
+    energyCost: 3,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Cangrejo', quantity: 1 },
+      { name: 'Madera seca', quantity: 1 },
+    ],
+    resultItem: { name: 'Cangrejo asado', quantity: 1, unitWeightKg: 0.32, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'pan_coco',
+    name: 'Pan de coco',
+    category: 'Comida y agua',
+    description: 'Requiere fogata. Esponjoso y nutritivo: +42 HAM, +20 EN, +12 COR.',
+    energyCost: 3,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Coco', quantity: 1 },
+      { name: 'Plátano', quantity: 1 },
+      { name: 'Sal marina', quantity: 1 },
+    ],
+    resultItem: { name: 'Pan de coco', quantity: 1, unitWeightKg: 0.34, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'bollo_miel',
+    name: 'Bollo de miel',
+    category: 'Comida y agua',
+    description: 'Dulce energético: +30 HAM, +32 EN y +22 Cordura.',
+    energyCost: 2,
+    ingredients: [
+      { name: 'Miel silvestre', quantity: 1 },
+      { name: 'Coco', quantity: 1 },
+    ],
+    resultItem: { name: 'Bollo de miel', quantity: 1, unitWeightKg: 0.26, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'brocheta_real',
+    name: 'Brocheta real',
+    category: 'Comida y agua',
+    description: 'Requiere fogata. Ideal en la mesa: +52 HAM, +22 SAL, +28 EN.',
+    energyCost: 4,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Carne cruda', quantity: 1 },
+      { name: 'Seta silvestre', quantity: 1 },
+      { name: 'Sal marina', quantity: 1 },
+    ],
+    resultItem: { name: 'Brocheta real', quantity: 1, unitWeightKg: 0.44, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'guiso_bosque',
+    name: 'Guiso del bosque',
+    category: 'Comida y agua',
+    description: 'Requiere fogata. Gran festín: +62 HAM, +28 SED, +24 SAL, +22 COR.',
+    energyCost: 5,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Carne cruda', quantity: 1 },
+      { name: 'Zanahoria', quantity: 1 },
+      { name: 'Seta silvestre', quantity: 1 },
+      { name: 'Agua dulce', quantity: 1 },
+    ],
+    resultItem: { name: 'Guiso del bosque', quantity: 1, unitWeightKg: 0.48, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'pastel_bayas',
+    name: 'Pastel de bayas',
+    category: 'Comida y agua',
+    description: 'Requiere fogata. Delicioso: +44 HAM, +26 EN y +34 Cordura.',
+    energyCost: 3,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Bayas rojas', quantity: 2 },
+      { name: 'Miel silvestre', quantity: 1 },
+      { name: 'Manzana', quantity: 1 },
+    ],
+    resultItem: { name: 'Pastel de bayas', quantity: 1, unitWeightKg: 0.4, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'jugo_tropical',
+    name: 'Jugo tropical',
+    category: 'Comida y agua',
+    description: 'Refrescante: +46 SED, +26 EN y +18 Cordura.',
+    energyCost: 2,
+    ingredients: [
+      { name: 'Coco', quantity: 1 },
+      { name: 'Plátano', quantity: 1 },
+      { name: 'Miel silvestre', quantity: 1 },
+    ],
+    resultItem: { name: 'Jugo tropical', quantity: 1, unitWeightKg: 0.35, category: 'Comida y agua', condition: 'Fresco' },
+  },
+  {
+    id: 'fruta_confitada',
+    name: 'Fruta confitada',
+    category: 'Comida y agua',
+    description: 'No se pudre rápido: +24 HAM, +28 EN y +16 Cordura.',
+    energyCost: 2,
+    ingredients: [
+      { name: 'Manzana', quantity: 1 },
+      { name: 'Miel silvestre', quantity: 1 },
+    ],
+    resultItem: { name: 'Fruta confitada', quantity: 1, unitWeightKg: 0.22, category: 'Comida y agua', condition: 'Fresco' },
+  },
 
   // ===== MEDICINA =====
   {
@@ -824,6 +1093,20 @@ export const RECIPES: CraftingRecipe[] = [
       { name: 'Agua dulce', quantity: 1 },
     ],
     resultItem: { name: 'Infusión herbal', quantity: 1, unitWeightKg: 0.28, category: 'Medicina', condition: 'Fresco' },
+  },
+  {
+    id: 'te_calmante',
+    name: 'Té calmante de miel',
+    category: 'Medicina',
+    description: 'Requiere fogata. +30 Salud, +42 Cordura y +32 Sed.',
+    energyCost: 3,
+    requiresCampfire: true,
+    ingredients: [
+      { name: 'Hierbas medicinales', quantity: 1 },
+      { name: 'Miel silvestre', quantity: 1 },
+      { name: 'Agua dulce', quantity: 1 },
+    ],
+    resultItem: { name: 'Té calmante', quantity: 1, unitWeightKg: 0.28, category: 'Medicina', condition: 'Fresco' },
   },
   {
     id: 'antiseptico',
@@ -1056,4 +1339,107 @@ export const ESCAPE_STAGE_COSTS: Record<
     { name: 'Conectar batería', req: [{ name: 'Batería marina', quantity: 1 }] },
     { name: '¡Emitir SOS!', req: [] },
   ],
+};
+
+export const STRUCTURE_REFUNDS: Record<
+  import('./types.ts').StructureKind,
+  { label: string; items: { name: string; quantity: number }[] }
+> = {
+  campfire: {
+    label: 'fogata',
+    items: [
+      { name: 'Piedra', quantity: 3 },
+      { name: 'Madera seca', quantity: 1 },
+      { name: 'Pedernal', quantity: 1 },
+    ],
+  },
+  shelter: {
+    label: 'refugio',
+    items: [
+      { name: 'Tronco', quantity: 2 },
+      { name: 'Cuerda', quantity: 1 },
+      { name: 'Tela de naufragio', quantity: 1 },
+    ],
+  },
+  trap: {
+    label: 'trampa',
+    items: [
+      { name: 'Madera', quantity: 2 },
+      { name: 'Cuerda', quantity: 1 },
+    ],
+  },
+  chest: {
+    label: 'cofre',
+    items: [
+      { name: 'Madera', quantity: 4 },
+      { name: 'Cuerda', quantity: 1 },
+    ],
+  },
+  house: {
+    label: 'casa',
+    items: [
+      { name: 'Tronco', quantity: 3 },
+      { name: 'Madera', quantity: 4 },
+      { name: 'Piedra', quantity: 3 },
+    ],
+  },
+  big_house: {
+    label: 'cabaña grande',
+    items: [
+      { name: 'Tronco', quantity: 4 },
+      { name: 'Piedra', quantity: 6 },
+      { name: 'Lingote de hierro', quantity: 1 },
+    ],
+  },
+  garden: {
+    label: 'huerto',
+    items: [
+      { name: 'Madera', quantity: 2 },
+      { name: 'Fibra', quantity: 3 },
+    ],
+  },
+  chair: {
+    label: 'silla',
+    items: [
+      { name: 'Tablones', quantity: 2 },
+      { name: 'Cuerda', quantity: 1 },
+    ],
+  },
+  table: {
+    label: 'mesa',
+    items: [
+      { name: 'Tablones', quantity: 4 },
+      { name: 'Madera de roble', quantity: 1 },
+    ],
+  },
+  bench: {
+    label: 'banco',
+    items: [
+      { name: 'Madera de palma', quantity: 2 },
+      { name: 'Tablones', quantity: 2 },
+    ],
+  },
+  bed: {
+    label: 'cama',
+    items: [
+      { name: 'Tablones', quantity: 4 },
+      { name: 'Tela de naufragio', quantity: 2 },
+      { name: 'Fibra', quantity: 3 },
+    ],
+  },
+  lamp: {
+    label: 'farol',
+    items: [
+      { name: 'Madera de ceniza', quantity: 1 },
+      { name: 'Resina', quantity: 2 },
+      { name: 'Piedra', quantity: 2 },
+    ],
+  },
+  rug: {
+    label: 'alfombra',
+    items: [
+      { name: 'Fibra', quantity: 4 },
+      { name: 'Seda', quantity: 1 },
+    ],
+  },
 };

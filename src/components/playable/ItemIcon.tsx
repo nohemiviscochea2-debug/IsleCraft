@@ -639,6 +639,229 @@ export function ItemIcon({ name, size = 32, className = '' }: ItemIconProps) {
         </>
       );
     }
+    if (key.includes('madera de palma')) {
+      return (
+        <>
+          <rect x="6" y="13" width="24" height="10" rx="3" fill="#b58d5a" stroke="#42301a" strokeWidth="1.5" />
+          <path d="M9 16H27M11 20H25" stroke="#d8b482" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="29" cy="18" r="2.8" fill="#dfc193" stroke="#42301a" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('madera de roble')) {
+      return (
+        <>
+          <rect x="6" y="12" width="24" height="12" rx="3.5" fill="#7c4e2a" stroke="#2c1a0c" strokeWidth="1.5" />
+          <path d="M9 16H25M10 20H26" stroke="#a66f41" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="29" cy="18" r="3.4" fill="#c79764" stroke="#2c1a0c" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('madera de manglar')) {
+      return (
+        <>
+          <rect x="6" y="12" width="24" height="12" rx="3.5" fill="#524634" stroke="#211c14" strokeWidth="1.5" />
+          <path d="M9 16H26M9 20H24" stroke="#6f7d57" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="29" cy="18" r="3.2" fill="#85755c" stroke="#211c14" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('madera de ceniza')) {
+      return (
+        <>
+          <rect x="6" y="12" width="24" height="12" rx="3.5" fill="#3b3634" stroke="#181414" strokeWidth="1.5" />
+          <path d="M9 16H25M11 20H26" stroke="#c96b3b" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+          <circle cx="29" cy="18" r="3.2" fill="#5e524e" stroke="#181414" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('tablon')) {
+      return (
+        <>
+          <rect x="5" y="10" width="26" height="6.5" rx="1.5" fill="#b3824c" stroke="#3c2814" strokeWidth="1.4" />
+          <rect x="6" y="19" width="25" height="6.5" rx="1.5" fill="#9c6e3b" stroke="#3c2814" strokeWidth="1.4" />
+          <path d="M8 13H26M9 22H25" stroke="#d9ae7a" strokeWidth="1.2" opacity="0.7" />
+        </>
+      );
+    }
+    if (key.includes('clavo')) {
+      return (
+        <>
+          <path d="M12 10L24 26M18 9L27 21" stroke="#9aa4ab" strokeWidth="2.8" strokeLinecap="round" />
+          <rect x="9" y="8" width="7" height="3" rx="1" transform="rotate(-32 9 8)" fill="#d0dae0" stroke="#283036" strokeWidth="1" />
+          <rect x="15" y="7" width="7" height="3" rx="1" transform="rotate(-32 15 7)" fill="#d0dae0" stroke="#283036" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('sal marina')) {
+      return (
+        <>
+          <path d="M9 24L15 11L21 13L27 24Z" fill="#f0f2f2" stroke="#6f7c82" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M15 11L18 24" stroke="#cfd8dc" strokeWidth="1.4" />
+          <circle cx="14" cy="21" r="1.4" fill="#fff" />
+          <circle cx="22" cy="20" r="1.4" fill="#fff" />
+        </>
+      );
+    }
+    if (key.includes('miel')) {
+      return (
+        <>
+          <rect x="13" y="7" width="10" height="4" rx="1.5" fill="#c79e65" stroke="#422d14" strokeWidth="1.2" />
+          <path d="M11 11H25C27 16 27 25 22 28H14C9 25 9 16 11 11Z" fill="#e69e2e" stroke="#4d2c08" strokeWidth="1.5" />
+          <path d="M12 16H24" stroke="#ffd26e" strokeWidth="2.4" strokeLinecap="round" opacity="0.8" />
+        </>
+      );
+    }
+    if (key.includes('pescado salado')) {
+      return (
+        <>
+          <path d="M7 18C12 11 22 11 27 18C22 25 12 25 7 18Z" fill="#9fb2bd" stroke="#28363e" strokeWidth="1.5" />
+          <path d="M27 18L31 13V23L27 18Z" fill="#869ca8" stroke="#28363e" strokeWidth="1.3" />
+          <circle cx="13" cy="17" r="1.3" fill="#1e2428" />
+          <circle cx="19" cy="16" r="1.5" fill="#ffffff" />
+          <circle cx="22" cy="20" r="1.2" fill="#ffffff" />
+        </>
+      );
+    }
+    if (key.includes('cangrejo asado')) {
+      return (
+        <>
+          <ellipse cx="18" cy="19" rx="9" ry="6.5" fill="#d9532f" stroke="#471608" strokeWidth="1.5" />
+          <path d="M10 15L6 11M26 15L30 11M11 23L7 26M25 23L29 26" stroke="#c44222" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="15" cy="18" r="1.5" fill="#ffcf9e" opacity="0.8" />
+        </>
+      );
+    }
+    if (key.includes('pan de coco')) {
+      return (
+        <>
+          <path d="M7 22C7 13 12 11 18 11C24 11 29 13 29 22C29 25 26 26 18 26C10 26 7 25 7 22Z" fill="#d69a56" stroke="#4a2e10" strokeWidth="1.5" />
+          <path d="M13 14L15 19M18 13L19 19M23 14L24 18" stroke="#f7e2be" strokeWidth="1.8" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('bollo de miel')) {
+      return (
+        <>
+          <circle cx="18" cy="20" r="9.5" fill="#d99445" stroke="#47280a" strokeWidth="1.5" />
+          <path d="M11 16C14 12 22 12 25 16C23 20 20 17 18 20C15 17 13 20 11 16Z" fill="#f7be3e" />
+        </>
+      );
+    }
+    if (key.includes('brocheta')) {
+      return (
+        <>
+          <path d="M7 29L29 7" stroke="#6e4b2e" strokeWidth="2.6" strokeLinecap="round" />
+          <rect x="10" y="19" width="7" height="7" rx="2" transform="rotate(-45 10 19)" fill="#9c422c" stroke="#36140a" strokeWidth="1.2" />
+          <rect x="16" y="13" width="6.5" height="6.5" rx="2" transform="rotate(-45 16 13)" fill="#d99241" stroke="#361e0a" strokeWidth="1.2" />
+          <rect x="21" y="8" width="6" height="6" rx="2" transform="rotate(-45 21 8)" fill="#62a84a" stroke="#1d3614" strokeWidth="1.2" />
+        </>
+      );
+    }
+    if (key.includes('guiso')) {
+      return (
+        <>
+          <path d="M6 17H30C29 26 24 29 18 29C12 29 7 26 6 17Z" fill="#4f3622" stroke="#1f140a" strokeWidth="1.5" />
+          <ellipse cx="18" cy="17" rx="11" ry="4" fill="#b85b2c" />
+          <circle cx="13" cy="16.5" r="2.2" fill="#eb9b34" />
+          <circle cx="22" cy="16.5" r="2.2" fill="#d9c6a3" />
+          <path d="M14 10Q13 7 15 6M21 10Q20 7 22 6" stroke="#e8dfd0" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+        </>
+      );
+    }
+    if (key.includes('pastel')) {
+      return (
+        <>
+          <path d="M6 21L10 13H26L30 21C30 25 26 27 18 27C10 27 6 25 6 21Z" fill="#d69c56" stroke="#452c10" strokeWidth="1.5" />
+          <ellipse cx="18" cy="14" rx="8.5" ry="3.5" fill="#9c2f3f" />
+          <circle cx="15" cy="13.5" r="1.8" fill="#eb5466" />
+          <circle cx="20" cy="14.2" r="1.8" fill="#eb5466" />
+        </>
+      );
+    }
+    if (key.includes('jugo')) {
+      return (
+        <>
+          <path d="M11 12H25L23 28H13L11 12Z" fill="#f5b33d" stroke="#523508" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M21 12L25 5" stroke="#52a84a" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M13 17H23" stroke="#ffe49e" strokeWidth="2" opacity="0.85" />
+        </>
+      );
+    }
+    if (key.includes('fruta confitada')) {
+      return (
+        <>
+          <circle cx="15" cy="20" r="6.5" fill="#e0583c" stroke="#4d180e" strokeWidth="1.3" />
+          <circle cx="22" cy="18" r="6" fill="#f2b838" stroke="#4d3608" strokeWidth="1.3" />
+          <circle cx="13" cy="18" r="1.8" fill="#fff0cc" opacity="0.85" />
+          <circle cx="20" cy="16" r="1.6" fill="#fff0cc" opacity="0.85" />
+        </>
+      );
+    }
+    if (key.includes('té calmante')) {
+      return (
+        <>
+          <path d="M9 16H24V22C24 26 21 28 16.5 28C12 28 9 26 9 22V16Z" fill="#689e83" stroke="#1b3026" strokeWidth="1.5" />
+          <path d="M24 18C28 18 28 24 24 24" stroke="#1b3026" strokeWidth="1.8" fill="none" />
+          <path d="M14 11Q13 8 15 7M19 11Q18 8 20 7" stroke="#f0e8d6" strokeWidth="1.4" strokeLinecap="round" opacity="0.8" />
+        </>
+      );
+    }
+    if (key.includes('silla')) {
+      return (
+        <>
+          <rect x="11" y="7" width="14" height="10" rx="2" fill="#a87442" stroke="#362210" strokeWidth="1.5" />
+          <rect x="9" y="17" width="18" height="4.5" rx="1.5" fill="#c78e54" stroke="#362210" strokeWidth="1.4" />
+          <path d="M11 21.5V29M25 21.5V29" stroke="#5e3c1c" strokeWidth="2.8" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('mesa')) {
+      return (
+        <>
+          <rect x="4" y="12" width="28" height="6" rx="2" fill="#9e6c3d" stroke="#2f1e0e" strokeWidth="1.5" />
+          <path d="M8 18V29M28 18V29" stroke="#5e3c1c" strokeWidth="3.2" strokeLinecap="round" />
+          <rect x="13" y="9" width="10" height="3.5" rx="1" fill="#e8dfd0" opacity="0.85" />
+        </>
+      );
+    }
+    if (key.includes('banco')) {
+      return (
+        <>
+          <rect x="4" y="15" width="28" height="5.5" rx="2" fill="#b3824c" stroke="#382410" strokeWidth="1.5" />
+          <path d="M8 20.5V28M28 20.5V28" stroke="#5c3a1a" strokeWidth="3" strokeLinecap="round" />
+          <path d="M8 11H28" stroke="#7a512a" strokeWidth="3" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('cama')) {
+      return (
+        <>
+          <rect x="4" y="14" width="28" height="12" rx="2.5" fill="#7c4f28" stroke="#2c1b0c" strokeWidth="1.5" />
+          <rect x="6" y="11" width="9" height="6.5" rx="2" fill="#f0e8d6" stroke="#857862" strokeWidth="1.2" />
+          <rect x="14" y="13" width="16" height="9.5" rx="2" fill="#9c4234" stroke="#38140e" strokeWidth="1.2" />
+          <path d="M6 26V30M30 26V30" stroke="#4f3218" strokeWidth="2.8" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('farol')) {
+      return (
+        <>
+          <path d="M18 14V29M12 29H24" stroke="#3d3a36" strokeWidth="2.8" strokeLinecap="round" />
+          <rect x="13" y="6" width="10" height="10" rx="2" fill="#ffd970" stroke="#4a3818" strokeWidth="1.5" />
+          <path d="M12 6H24L18 3L12 6Z" fill="#4f4840" />
+        </>
+      );
+    }
+    if (key.includes('alfombra')) {
+      return (
+        <>
+          <rect x="5" y="10" width="26" height="16" rx="2" fill="#9c4133" stroke="#38140e" strokeWidth="1.5" />
+          <rect x="8.5" y="13" width="19" height="10" rx="1" fill="#d9a452" stroke="#633219" strokeWidth="1.2" />
+          <rect x="13" y="15.5" width="10" height="5" fill="#3a6b6e" />
+        </>
+      );
+    }
     // Default survival bundle icon
     return (
       <>

@@ -229,6 +229,7 @@ interface CraftDrawerProps {
 
 const CRAFT_TABS = [
   'Todo',
+  'Muebles',
   'Aldea',
   'Campamento',
   'Armaduras',

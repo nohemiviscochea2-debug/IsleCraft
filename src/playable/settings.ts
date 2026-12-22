@@ -18,6 +18,7 @@ export type ActionBindingKey =
   | 'village'
   | 'sleep'
   | 'quickUse'
+  | 'dismantle'
   | 'pause';
 
 export type KeyBindings = Record<ActionBindingKey, string>;
@@ -57,6 +58,7 @@ export const DEFAULT_KEY_BINDINGS: KeyBindings = {
   village: 'KeyV',
   sleep: 'KeyR',
   quickUse: 'Digit7',
+  dismantle: 'KeyX',
   pause: 'KeyP',
 };
 
@@ -75,6 +77,7 @@ export const ACTION_BINDING_LABELS: Record<ActionBindingKey, string> = {
   village: 'Abrir Aldea / Casas',
   sleep: 'Dormir',
   quickUse: 'Comida / Cura rápida',
+  dismantle: 'Quitar / Desmontar estructura',
   pause: 'Pausa',
 };
 

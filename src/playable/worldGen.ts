@@ -255,6 +255,7 @@ export function generateInitialWorld(): InitialWorldData {
   tryPlace(18, (z, e) => (z === 'Playa' || z === 'Selva interior') && e > 0.24, 'banana_tree', 22, 32, 30);
   tryPlace(36, (z, e) => z === 'Playa' && e > 0.16, 'driftwood', 18, 16, 18);
   tryPlace(28, (z, e) => z === 'Playa' && e > 0.16, 'shell_pile', 18, 10, 16);
+  tryPlace(24, (z, e) => z === 'Playa' && e > 0.15, 'salt_rock', 19, 18, 18);
 
   // Selva lush trees, apple trees, bushes, carrots, mushrooms & herbs
   tryPlace(130, (z) => z === 'Selva interior', 'tree', 25, 42, 30);
@@ -282,6 +283,9 @@ export function generateInitialWorld(): InitialWorldData {
   // Manglar trees & scrap driftwood
   tryPlace(58, (z) => z === 'Manglar', 'mangrove_tree', 27, 46, 30);
   tryPlace(24, (z) => z === 'Manglar', 'driftwood', 18, 16, 18);
+
+  // Ash / cedar dark trees near Acantilado & Volcán (Madera de ceniza)
+  tryPlace(26, (z, e) => (z === 'Acantilado' || z === 'Volcán') && e > 0.24, 'ash_tree', 25, 52, 28);
 
   // Creatures & monsters by biome
   const spawnCreature = (

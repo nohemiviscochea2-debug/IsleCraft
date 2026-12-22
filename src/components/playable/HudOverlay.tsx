@@ -18,7 +18,9 @@ import {
   Shield,
   Sparkles,
   Swords,
+  Trash2,
   Users,
+  UtensilsCrossed,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -40,6 +42,8 @@ interface HudOverlayProps {
   onOpenSettings: () => void;
   onToggleAudio: () => void;
   onPause: () => void;
+  onDismantle: () => void;
+  onStandUp: () => void;
 }
 
 function VitalMini({ label, val, color }: { label: string; val: number; color: string }) {
@@ -73,6 +77,8 @@ export function HudOverlay({
   onOpenSettings,
   onToggleAudio,
   onPause,
+  onDismantle,
+  onStandUp,
 }: HudOverlayProps) {
   const stickRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
@@ -242,12 +248,64 @@ export function HudOverlay({
         )}
       </div>
 
-      {/* Transient toast */}
-      {snap.toast && (
-        <div className="mx-auto mb-1.5 max-w-[84vw] rounded-lg border border-[#d98a36]/45 bg-[#0e1211]/92 px-3.5 py-1.5 text-center text-xs font-medium text-[#f4ecdc]">
-          {snap.toast}
+      {/* Transient toast & contextual cozy/dismantle actions */}
+      <div className="mx-auto mb-1.5 flex max-w-[92vw] flex-col items-center gap-1.5">
+        {snap.toast && (
+          <div className="rounded-lg border border-[#d98a36]/45 bg-[#0e1211]/92 px-3.5 py-1.5 text-center text-xs font-medium text-[#f4ecdc]">
+            {snap.toast}
+          </div>
+        )}
+        <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5">
+          {snap.playerPosture === 'sit' && (
+            <>
+              <button
+                type="button"
+                onClick={onQuickUse}
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-[#8fd19e]/65 bg-[#192b1e]/92 px-3 text-xs font-semibold text-[#d2f5d8] shadow hover:bg-[#233d2a]"
+              >
+                <UtensilsCrossed className="h-3.5 w-3.5 text-[#8fd19e]" />
+                {snap.nearTable ? 'Comer (+25% mesa)' : 'Comer'}
+              </button>
+              <button
+                type="button"
+                onClick={onStandUp}
+                className="flex h-8 items-center gap-1 rounded-lg border border-[#e8dfce]/30 bg-[#141a18]/92 px-3 text-xs font-medium text-[#e8dfce] hover:border-[#d98a36]"
+              >
+                Levantarse
+              </button>
+            </>
+          )}
+          {snap.playerPosture === 'lie' && (
+            <>
+              <button
+                type="button"
+                onClick={onSleep}
+                className="flex h-8 items-center gap-1.5 rounded-lg border border-[#8aa9c9]/70 bg-[#162230]/92 px-3 text-xs font-semibold text-[#dcebff] shadow hover:bg-[#1f3045]"
+              >
+                <Moon className="h-3.5 w-3.5 text-[#8aa9c9]" />
+                Dormir hasta el amanecer (+6 h)
+              </button>
+              <button
+                type="button"
+                onClick={onStandUp}
+                className="flex h-8 items-center gap-1 rounded-lg border border-[#e8dfce]/30 bg-[#141a18]/92 px-3 text-xs font-medium text-[#e8dfce] hover:border-[#d98a36]"
+              >
+                Levantarse
+              </button>
+            </>
+          )}
+          {snap.canDismantleLabel && (
+            <button
+              type="button"
+              onClick={onDismantle}
+              className="flex h-8 items-center gap-1.5 rounded-lg border border-[#e06b5c]/55 bg-[#291614]/92 px-2.5 text-xs font-semibold text-[#f7c5be] hover:bg-[#3a1f1c]"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-[#e06b5c]" />
+              Quitar {snap.canDismantleLabel} ({formatKeyCode(kb.dismantle)})
+            </button>
+          )}
         </div>
-      )}
+      </div>
 
       {/* BOTTOM CONTROLS */}
       <footer className="pb-safe px-3 pb-2.5 lg:px-4 lg:pb-3.5">

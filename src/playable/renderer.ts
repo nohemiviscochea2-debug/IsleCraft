@@ -48,6 +48,9 @@ export interface RenderContextState {
   hurtFlash: number;
   dashTimer: number;
   dashDuration: number;
+  playerPosture: 'stand' | 'sit' | 'lie';
+  eatTimer: number;
+  eatColor: string;
   health: number;
   temperature: string;
   lightningAlpha: number;
@@ -263,7 +266,9 @@ export class RealisticRenderer {
 
     for (const st of s.structures) {
       if (st.x < viewLeft - 120 || st.x > viewRight + 120 || st.y < viewTop - 120 || st.y > viewBottom + 120) continue;
-      drawList.push({ y: st.y, fn: () => this.renderStructure(ctx, st, elapsed, sun.sx, sun.sy, drawShadows, sun.night) });
+      // Rugs always lie flat underneath players, chairs, tables, and beds
+      const sortY = st.kind === 'rug' ? st.y - 500 : st.kind === 'bed' ? st.y - 10 : st.y;
+      drawList.push({ y: sortY, fn: () => this.renderStructure(ctx, st, elapsed, sun.sx, sun.sy, drawShadows, sun.night) });
     }
 
     for (const d of s.groundDrops) {
@@ -286,7 +291,8 @@ export class RealisticRenderer {
       drawList.push({ y: c.y, fn: () => this.renderCreature(ctx, c, elapsed, sun.sx, sun.sy, drawShadows) });
     }
 
-    drawList.push({ y: s.py, fn: () => this.renderPlayer(ctx, s, sun.sx, sun.sy, drawShadows, sun.night) });
+    const playerSortY = s.playerPosture === 'lie' || s.playerPosture === 'sit' ? s.py + 8 : s.py;
+    drawList.push({ y: playerSortY, fn: () => this.renderPlayer(ctx, s, sun.sx, sun.sy, drawShadows, sun.night) });
     drawList.sort((a, b) => a.y - b.y);
     for (let i = 0; i < drawList.length; i++) drawList[i].fn();
 
@@ -551,7 +557,8 @@ export class RealisticRenderer {
     const sway = Math.sin(elapsed * 1.4 + r.variant * 1.8 + r.x * 0.006) * 2.8;
     const flash = r.hitFlash > 0;
 
-    if (r.kind === 'tree' || r.kind === 'mangrove_tree' || r.kind === 'apple_tree') {
+    if (r.kind === 'tree' || r.kind === 'mangrove_tree' || r.kind === 'apple_tree' || r.kind === 'ash_tree') {
+      const isAsh = r.kind === 'ash_tree';
       this.castShadow(ctx, sx, sy + 8, r.radius + 16, r.radius * 0.56, sxSun, sySun, shadows, 0.34);
       if (r.kind === 'mangrove_tree') {
         ctx.fillStyle = 'rgba(24, 48, 40, 0.5)';
@@ -567,28 +574,28 @@ export class RealisticRenderer {
           ctx.stroke();
         }
       }
-      ctx.fillStyle = flash ? '#fff' : '#523b26';
+      ctx.fillStyle = flash ? '#fff' : isAsh ? '#312b29' : r.kind === 'mangrove_tree' ? '#483b2c' : '#5e4128';
       ctx.fillRect(sx - 7, sy - 28, 14, 34);
-      ctx.fillStyle = flash ? '#fff' : '#735336';
+      ctx.fillStyle = flash ? '#fff' : isAsh ? '#4d413e' : r.kind === 'mangrove_tree' ? '#63533d' : '#855c39';
       ctx.fillRect(sx - 6, sy - 28, 6, 34);
 
-      const cx = sx + sway * 0.5;
+      const cx = sx + sway * 0.65;
       const cy = sy - 38;
-      ctx.fillStyle = flash ? '#f5efe2' : r.kind === 'mangrove_tree' ? '#1c3a25' : '#1b3e24';
+      ctx.fillStyle = flash ? '#f5efe2' : isAsh ? '#2e2625' : r.kind === 'mangrove_tree' ? '#1c3a25' : '#1b3e24';
       ctx.beginPath();
       ctx.arc(cx - 14, cy + 5, 17, 0, Math.PI * 2);
       ctx.arc(cx + 14, cy + 6, 16, 0, Math.PI * 2);
       ctx.arc(cx, cy - 2, 22, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = flash ? '#fff' : r.kind === 'apple_tree' ? '#367538' : '#2f6236';
+      ctx.fillStyle = flash ? '#fff' : isAsh ? '#593326' : r.kind === 'apple_tree' ? '#367538' : r.kind === 'mangrove_tree' ? '#2c5938' : '#316932';
       ctx.beginPath();
       ctx.arc(cx - 12, cy - 4, 14, 0, Math.PI * 2);
       ctx.arc(cx + 11, cy - 4, 13, 0, Math.PI * 2);
       ctx.arc(cx, cy - 12, 17, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = flash ? '#fff' : '#569148';
+      ctx.fillStyle = flash ? '#fff' : isAsh ? '#a64d2c' : '#5b9647';
       ctx.beginPath();
       ctx.arc(cx - 8, cy - 14, 9, 0, Math.PI * 2);
       ctx.arc(cx + 4, cy - 16, 8, 0, Math.PI * 2);
@@ -599,6 +606,13 @@ export class RealisticRenderer {
         for (const [ax, ay] of [[-12, -2], [9, -6], [-2, -14], [12, 4], [-7, 5]]) {
           ctx.beginPath();
           ctx.arc(cx + ax, cy + ay, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (isAsh && !flash) {
+        ctx.fillStyle = '#f0893e';
+        for (const [ex, ey] of [[-10, -8], [7, -11], [2, -2]]) {
+          ctx.beginPath();
+          ctx.arc(cx + ex, cy + ey, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -678,6 +692,32 @@ export class RealisticRenderer {
           ctx.arc(sx + ox, sy + oy, 3.6, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+    } else if (r.kind === 'salt_rock') {
+      this.castShadow(ctx, sx, sy + 5, 19, 8, sxSun, sySun, shadows, 0.28);
+      ctx.fillStyle = flash ? '#fff' : '#ccd4d8';
+      ctx.beginPath();
+      ctx.moveTo(sx - 16, sy + 6);
+      ctx.lineTo(sx - 8, sy - 11);
+      ctx.lineTo(sx + 5, sy - 14);
+      ctx.lineTo(sx + 16, sy + 2);
+      ctx.lineTo(sx + 12, sy + 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f5f8fa';
+      ctx.beginPath();
+      ctx.moveTo(sx - 8, sy - 11);
+      ctx.lineTo(sx + 5, sy - 14);
+      ctx.lineTo(sx + 4, sy + 2);
+      ctx.lineTo(sx - 10, sy + 3);
+      ctx.closePath();
+      ctx.fill();
+      // Subtle sparkle glint
+      if (!flash && Math.sin(elapsed * 3.5 + r.x) > 0.4) {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx - 1, sy - 9, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
     } else if (r.kind === 'crystal_node') {
       this.castShadow(ctx, sx, sy + 7, 26, 11, sxSun, sySun, shadows, 0.34);
@@ -898,6 +938,15 @@ export class RealisticRenderer {
     shadows: boolean,
     night: number,
   ) {
+    const pop = st.placePop ?? 0;
+    if (pop > 0) {
+      const sc = 1 + Math.sin(pop * Math.PI) * 0.22 - pop * 0.14;
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.scale(sc, sc);
+      ctx.translate(-st.x, -st.y);
+    }
+
     if (st.kind === 'campfire') {
       ctx.fillStyle = 'rgba(20, 16, 13, 0.55)';
       ctx.beginPath();
@@ -1081,7 +1130,185 @@ export class RealisticRenderer {
         ctx.fillStyle = '#f2c779';
         ctx.fillText('¡Presa!', st.x, st.y - 18);
       }
+    } else if (st.kind === 'rug') {
+      ctx.fillStyle = '#8f3a2e';
+      ctx.strokeStyle = '#3d1912';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 36, st.y - 22, 72, 44, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#e0aa53';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(st.x - 29, st.y - 15, 58, 30);
+      ctx.fillStyle = '#3b6b6e';
+      ctx.fillRect(st.x - 16, st.y - 8, 32, 16);
+      ctx.fillStyle = '#e8c474';
+      ctx.beginPath();
+      ctx.moveTo(st.x, st.y - 6);
+      ctx.lineTo(st.x + 8, st.y);
+      ctx.lineTo(st.x, st.y + 6);
+      ctx.lineTo(st.x - 8, st.y);
+      ctx.closePath();
+      ctx.fill();
+    } else if (st.kind === 'chair') {
+      this.castShadow(ctx, st.x, st.y + 6, 14, 7, sxSun, sySun, shadows, 0.3);
+      // Legs
+      ctx.strokeStyle = '#4f3218';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(st.x - 9, st.y + 2);
+      ctx.lineTo(st.x - 9, st.y + 12);
+      ctx.moveTo(st.x + 9, st.y + 2);
+      ctx.lineTo(st.x + 9, st.y + 12);
+      ctx.stroke();
+      // Backrest
+      ctx.fillStyle = '#8f5d32';
+      ctx.strokeStyle = '#362110';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 11, st.y - 18, 22, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      // Seat cushion
+      ctx.fillStyle = '#b57b45';
+      ctx.beginPath();
+      ctx.roundRect(st.x - 12, st.y - 6, 24, 10, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a84739';
+      ctx.fillRect(st.x - 9, st.y - 4, 18, 5);
+    } else if (st.kind === 'bench') {
+      this.castShadow(ctx, st.x, st.y + 7, 28, 8, sxSun, sySun, shadows, 0.32);
+      ctx.strokeStyle = '#4f3218';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(st.x - 20, st.y + 3);
+      ctx.lineTo(st.x - 20, st.y + 12);
+      ctx.moveTo(st.x + 20, st.y + 3);
+      ctx.lineTo(st.x + 20, st.y + 12);
+      ctx.stroke();
+      ctx.fillStyle = '#996a3b';
+      ctx.strokeStyle = '#362110';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(st.x - 26, st.y - 13, 52, 6);
+      ctx.strokeRect(st.x - 26, st.y - 13, 52, 6);
+      ctx.fillStyle = '#bd8751';
+      ctx.beginPath();
+      ctx.roundRect(st.x - 28, st.y - 5, 56, 10, 3);
+      ctx.fill();
+      ctx.stroke();
+    } else if (st.kind === 'table') {
+      this.castShadow(ctx, st.x, st.y + 12, 34, 12, sxSun, sySun, shadows, 0.35);
+      // Legs
+      ctx.strokeStyle = '#4d3017';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(st.x - 24, st.y + 4);
+      ctx.lineTo(st.x - 24, st.y + 17);
+      ctx.moveTo(st.x + 24, st.y + 4);
+      ctx.lineTo(st.x + 24, st.y + 17);
+      ctx.stroke();
+      // Wooden tabletop
+      ctx.fillStyle = '#8d5b30';
+      ctx.strokeStyle = '#2f1e0e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 32, st.y - 14, 64, 24, 5);
+      ctx.fill();
+      ctx.stroke();
+      // Plank grain
+      ctx.strokeStyle = 'rgba(240, 200, 145, 0.35)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(st.x - 28, st.y - 6);
+      ctx.lineTo(st.x + 28, st.y - 6);
+      ctx.moveTo(st.x - 28, st.y + 2);
+      ctx.lineTo(st.x + 28, st.y + 2);
+      ctx.stroke();
+      // Table runner + cozy bowl & mug
+      ctx.fillStyle = '#c4a87c';
+      ctx.fillRect(st.x - 10, st.y - 13, 20, 22);
+      ctx.fillStyle = '#e8dfd0';
+      ctx.beginPath();
+      ctx.ellipse(st.x - 2, st.y - 3, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#c46a35';
+      ctx.beginPath();
+      ctx.ellipse(st.x - 2, st.y - 3, 4.5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Subtle steam rising from warm meal
+      const steam = (elapsed * 18) % 14;
+      ctx.strokeStyle = `rgba(255, 248, 232, ${0.45 * (1 - steam / 14)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(st.x - 3, st.y - 7 - steam * 0.6);
+      ctx.lineTo(st.x - 1, st.y - 12 - steam * 0.6);
+      ctx.stroke();
+      // Small wooden mug
+      ctx.fillStyle = '#735032';
+      ctx.fillRect(st.x + 12, st.y - 7, 7, 8);
+    } else if (st.kind === 'bed') {
+      this.castShadow(ctx, st.x, st.y + 12, 38, 13, sxSun, sySun, shadows, 0.34);
+      // Frame
+      ctx.fillStyle = '#6e4522';
+      ctx.strokeStyle = '#2c1a0c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 34, st.y - 18, 68, 34, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Headboard
+      ctx.fillStyle = '#523216';
+      ctx.fillRect(st.x - 36, st.y - 23, 8, 42);
+      // Mattress
+      ctx.fillStyle = '#e5dac4';
+      ctx.beginPath();
+      ctx.roundRect(st.x - 28, st.y - 14, 58, 26, 3);
+      ctx.fill();
+      // Pillow
+      ctx.fillStyle = '#f5f0e6';
+      ctx.strokeStyle = '#a39782';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 26, st.y - 12, 16, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+      // Cozy red/ochre quilt blanket
+      ctx.fillStyle = '#9c4034';
+      ctx.beginPath();
+      ctx.roundRect(st.x - 7, st.y - 14, 38, 26, 3);
+      ctx.fill();
+      ctx.fillStyle = '#d99e4e';
+      ctx.fillRect(st.x - 7, st.y - 14, 6, 26);
+    } else if (st.kind === 'lamp') {
+      this.castShadow(ctx, st.x, st.y + 5, 11, 5, sxSun, sySun, shadows, 0.3);
+      // Base + iron post
+      ctx.fillStyle = '#474744';
+      ctx.beginPath();
+      ctx.ellipse(st.x, st.y + 3, 9, 4.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3b3733';
+      ctx.fillRect(st.x - 2.5, st.y - 26, 5, 29);
+      // Warm glowing lantern housing
+      const flicker = 0.88 + Math.sin(elapsed * 12 + st.x) * 0.12;
+      ctx.fillStyle = `rgba(255, 214, 102, ${flicker})`;
+      ctx.strokeStyle = '#3b2e1e';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(st.x - 7, st.y - 36, 14, 14, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#36322e';
+      ctx.beginPath();
+      ctx.moveTo(st.x - 9, st.y - 36);
+      ctx.lineTo(st.x, st.y - 43);
+      ctx.lineTo(st.x + 9, st.y - 36);
+      ctx.closePath();
+      ctx.fill();
     }
+
+    if (pop > 0) ctx.restore();
   }
 
   private renderDeathBag(ctx: CanvasRenderingContext2D, bag: DeathBag, elapsed: number) {
@@ -1528,13 +1755,19 @@ export class RealisticRenderer {
   ) {
     const moving = s.pSpeedCur > 5;
     const dashing = s.dashTimer > 0;
-    const bob = dashing ? 6 : moving ? Math.abs(Math.sin(s.pWalkCycle)) * 4 : 0;
-    const legSwing = moving ? Math.sin(s.pWalkCycle) * 5.6 : 0;
+    const sitting = s.playerPosture === 'sit';
+    const lying = s.playerPosture === 'lie';
+    const eating = s.eatTimer > 0;
+    const breath = Math.sin(s.elapsed * 2.8) * 1.1;
+    const bob = dashing ? 6 : moving ? Math.abs(Math.sin(s.pWalkCycle)) * 4.4 : sitting || lying ? 0 : breath * 0.45;
+    const legSwing = moving ? Math.sin(s.pWalkCycle) * 5.8 : 0;
+    const armSwing = moving ? Math.sin(s.pWalkCycle) * 4.5 : 0;
     const dirX = Math.cos(s.pFacing);
     const dirY = Math.sin(s.pFacing);
-    const facingBack = dirY < -0.35;
+    const facingBack = dirY < -0.35 && !lying;
+    const blink = (s.elapsed % 4.4) > 4.24 || lying;
 
-    if (s.status === 'playing' && s.activeTarget) {
+    if (s.status === 'playing' && s.activeTarget && !sitting && !lying) {
       ctx.strokeStyle = 'rgba(242, 194, 102, 0.72)';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -1542,10 +1775,24 @@ export class RealisticRenderer {
       ctx.stroke();
     }
 
-    this.castShadow(ctx, s.px, s.py + 10, dashing ? 22 : 17, 8, sxSun, sySun, shadows, 0.36);
+    // Dash ghost afterimages for crisp dynamic feel
+    if (dashing && s.settings.quality !== 'tv_low') {
+      ctx.fillStyle = 'rgba(242, 200, 125, 0.28)';
+      ctx.beginPath();
+      ctx.arc(s.px - dirX * 16, s.py - 12 - dirY * 10, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(242, 200, 125, 0.14)';
+      ctx.beginPath();
+      ctx.arc(s.px - dirX * 30, s.py - 12 - dirY * 18, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (!lying) {
+      this.castShadow(ctx, s.px, s.py + 10, dashing ? 22 : sitting ? 15 : 17, 8, sxSun, sySun, shadows, 0.36);
+    }
 
     // Scarf trail
-    if (s.scarfTrail.length > 1) {
+    if (s.scarfTrail.length > 1 && !lying) {
       ctx.strokeStyle = '#cf5638';
       ctx.lineWidth = 5;
       ctx.lineCap = 'round';
@@ -1554,13 +1801,64 @@ export class RealisticRenderer {
       ctx.stroke();
     }
 
+    const coatCol =
+      s.hurtFlash > 0
+        ? '#d94d3d'
+        : s.armorTier === 3
+          ? '#7f8c94'
+          : s.armorTier === 2
+            ? '#dbd0b8'
+            : s.armorTier === 1
+              ? '#8c5a34'
+              : '#4a6e59';
+
+    // Cozy sleeping pose tucked neatly inside the bed!
+    if (lying) {
+      ctx.save();
+      ctx.translate(s.px - 16, s.py - 2 + Math.sin(s.elapsed * 1.9) * 0.6);
+      // Head on pillow
+      ctx.fillStyle = '#e8c196';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Hair / helmet off slightly
+      ctx.fillStyle = '#261a12';
+      ctx.beginPath();
+      ctx.arc(-2, -1, 9.6, Math.PI * 0.55, Math.PI * 1.65);
+      ctx.fill();
+      ctx.fillStyle = '#c44e32';
+      ctx.fillRect(-7, -8, 4, 16);
+      // Closed peaceful eyes
+      ctx.strokeStyle = '#241a12';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(2, -4.5);
+      ctx.lineTo(2, -1.5);
+      ctx.moveTo(2, 1.5);
+      ctx.lineTo(2, 4.5);
+      ctx.stroke();
+      // Blanket top fold pulled over shoulders
+      ctx.fillStyle = '#9c4034';
+      ctx.beginPath();
+      ctx.roundRect(9, -12, 34, 24, 4);
+      ctx.fill();
+      ctx.fillStyle = '#d99e4e';
+      ctx.fillRect(9, -12, 5.5, 24);
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
-    ctx.translate(s.px, s.py - bob);
+    ctx.translate(s.px, s.py - bob + (sitting ? 4 : 0));
     if (dashing) {
       const spin = (1 - s.dashTimer / Math.max(0.01, s.dashDuration)) * Math.PI * 2 * (dirX >= 0 ? 1 : -1);
       ctx.translate(0, -10);
       ctx.rotate(spin);
       ctx.translate(0, 10);
+    } else if (moving) {
+      // Subtle athletic forward squash/tilt
+      const squash = 1 + Math.sin(s.pWalkCycle * 2) * 0.03;
+      ctx.scale(1 / squash, squash);
     }
 
     const drawBackpack = () => {
@@ -1570,7 +1868,7 @@ export class RealisticRenderer {
       const bx = -dirX * 5 - bw / 2;
       ctx.fillStyle = s.backpackLevel === 3 ? '#2c424c' : s.backpackLevel === 2 ? '#6b4226' : '#5c4b32';
       ctx.beginPath();
-      ctx.roundRect(bx, -17, bw, bh, 4);
+      ctx.roundRect(bx, -17 + (moving ? Math.sin(s.pWalkCycle * 2) * 0.8 : 0), bw, bh, 4);
       ctx.fill();
       ctx.strokeStyle = s.backpackLevel === 3 ? '#7be6ff' : '#d9b56c';
       ctx.lineWidth = 1.6;
@@ -1580,12 +1878,23 @@ export class RealisticRenderer {
     };
     if (!facingBack) drawBackpack();
 
-    // Boots & legs
-    for (const [ox, sw] of [[-5.5, legSwing], [5.5, -legSwing]] as [number, number][]) {
-      ctx.fillStyle = '#2b302d';
-      ctx.fillRect(ox - 3, 2, 6, 7 + sw * 0.35);
-      ctx.fillStyle = '#3b281a';
-      ctx.fillRect(ox - 3.4, 6 + sw * 0.5, 6.8, 5.5);
+    // Boots & legs (bent forward nicely when sitting on a chair/bench!)
+    if (sitting) {
+      for (const ox of [-5.5, 5.5]) {
+        ctx.fillStyle = '#2b302d';
+        ctx.fillRect(ox - 3, 2, 6, 5);
+        ctx.fillStyle = '#3b281a';
+        ctx.beginPath();
+        ctx.roundRect(ox - 3.6 + dirX * 2, 5.5, 7.2, 4.5, 2);
+        ctx.fill();
+      }
+    } else {
+      for (const [ox, sw] of [[-5.5, legSwing], [5.5, -legSwing]] as [number, number][]) {
+        ctx.fillStyle = '#2b302d';
+        ctx.fillRect(ox - 3, 2, 6, 7 + sw * 0.35);
+        ctx.fillStyle = '#3b281a';
+        ctx.fillRect(ox - 3.4, 6 + sw * 0.5, 6.8, 5.5);
+      }
     }
 
     // Off-hand shield when owned
@@ -1600,20 +1909,20 @@ export class RealisticRenderer {
       ctx.stroke();
     }
 
-    // Torso coat colored by armor tier!
-    const coatCol =
-      s.hurtFlash > 0
-        ? '#d94d3d'
-        : s.armorTier === 3
-          ? '#7f8c94'
-          : s.armorTier === 2
-            ? '#dbd0b8'
-            : s.armorTier === 1
-              ? '#8c5a34'
-              : '#4a6e59';
+    // Swinging sleeves / arms
+    const eatLift = eating ? Math.abs(Math.sin(s.elapsed * 16)) * 5 : 0;
     ctx.fillStyle = coatCol;
     ctx.beginPath();
-    ctx.roundRect(-12, -15, 24, 22, 7);
+    ctx.roundRect(-15, -12 + armSwing * 0.45, 5, 11, 2.5);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.roundRect(10, -12 - armSwing * 0.45 - (eating ? 6 + eatLift * 0.4 : 0), 5, 11, 2.5);
+    ctx.fill();
+
+    // Torso coat colored by armor tier!
+    ctx.fillStyle = coatCol;
+    ctx.beginPath();
+    ctx.roundRect(-12, -15 + breath * 0.3, 24, 22 - breath * 0.3, 7);
     ctx.fill();
     ctx.strokeStyle = s.armorTier === 3 ? '#dcebf5' : '#243028';
     ctx.lineWidth = 1.6;
@@ -1627,8 +1936,8 @@ export class RealisticRenderer {
 
     if (facingBack) drawBackpack();
 
-    // Head
-    const headY = -23;
+    // Head with gentle chew bob when eating
+    const headY = -23 + (eating ? Math.sin(s.elapsed * 22) * 1.3 : breath * 0.4);
     ctx.fillStyle = '#e8c196';
     ctx.beginPath();
     ctx.arc(0, headY, 10.2, 0, Math.PI * 2);
@@ -1637,11 +1946,29 @@ export class RealisticRenderer {
     if (!facingBack) {
       const lookX = dirX * 3;
       const lookY = Math.max(-1.4, Math.min(2, dirY * 2));
-      ctx.fillStyle = '#241a12';
-      ctx.beginPath();
-      ctx.arc(lookX - 3.3, headY + lookY, 1.5, 0, Math.PI * 2);
-      ctx.arc(lookX + 3.3, headY + lookY, 1.5, 0, Math.PI * 2);
-      ctx.fill();
+      if (blink) {
+        ctx.strokeStyle = '#241a12';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(lookX - 5, headY + lookY);
+        ctx.lineTo(lookX - 1.5, headY + lookY);
+        ctx.moveTo(lookX + 1.5, headY + lookY);
+        ctx.lineTo(lookX + 5, headY + lookY);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#241a12';
+        ctx.beginPath();
+        ctx.arc(lookX - 3.3, headY + lookY, 1.5, 0, Math.PI * 2);
+        ctx.arc(lookX + 3.3, headY + lookY, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Subtle happy mouth / chewing bite when eating
+      if (eating) {
+        ctx.fillStyle = '#8f3d2e';
+        ctx.beginPath();
+        ctx.ellipse(lookX, headY + 4.8, 2.8, 1.2 + Math.abs(Math.sin(s.elapsed * 22)) * 1.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Hair / Explorer Helmet
@@ -1663,89 +1990,120 @@ export class RealisticRenderer {
       ctx.fillRect(-10, headY - 6.5, 20, 3);
     }
 
-    // Equipped tool / weapon with tier glow color!
+    // Visible food morsel brought to mouth while eating!
+    if (eating) {
+      const fx = dirX * 4 + 4;
+      const fy = headY + 5 - eatLift * 0.6;
+      ctx.fillStyle = s.eatColor;
+      ctx.strokeStyle = '#362210';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 4.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Swing smear swoosh arc for punchy combat/harvest feedback
     const swingProg = s.swingTimer > 0 ? 1 - s.swingTimer / s.swingDuration : 0;
+    if (s.swingTimer > 0 && s.equipped !== 'arco') {
+      ctx.save();
+      ctx.translate(dirX * 4, -8);
+      ctx.strokeStyle = `rgba(255, 244, 214, ${(1 - swingProg) * 0.62})`;
+      ctx.lineWidth = 7 * (1 - swingProg * 0.5);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, 31, s.swingAngle - 1.15, s.swingAngle - 1.15 + swingProg * 2.3);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Equipped tool / weapon with tier glow color!
+    const easedSwing = swingProg < 0.5 ? 2 * swingProg * swingProg : 1 - Math.pow(-2 * swingProg + 2, 2) / 2;
     const toolAngle =
       s.swingTimer > 0
-        ? s.swingAngle - 1.15 + swingProg * 2.3
-        : s.pFacing + 0.4;
+        ? s.swingAngle - 1.15 + easedSwing * 2.3
+        : s.pFacing + 0.4 + Math.sin(s.elapsed * 2.2) * 0.04;
     const tierCol = (lvl: number) =>
       lvl >= 3 ? '#6be8ff' : lvl === 2 ? '#e5bd6f' : '#cbd4d8';
 
-    ctx.save();
-    ctx.translate(dirX * 4, -8);
-    ctx.rotate(toolAngle);
-    if (s.equipped === 'hacha') {
-      ctx.strokeStyle = '#6e4e2e';
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.lineTo(31, 0);
-      ctx.stroke();
-      ctx.fillStyle = tierCol(s.gearLevels.hacha);
-      ctx.beginPath();
-      ctx.moveTo(22, -9);
-      ctx.lineTo(34, -7);
-      ctx.lineTo(33, 7);
-      ctx.lineTo(22, 5);
-      ctx.closePath();
-      ctx.fill();
-    } else if (s.equipped === 'pico') {
-      ctx.strokeStyle = '#6e4e2e';
-      ctx.lineWidth = 4.2;
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.lineTo(31, 0);
-      ctx.stroke();
-      ctx.strokeStyle = tierCol(s.gearLevels.pico);
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(27, -12);
-      ctx.quadraticCurveTo(34, 0, 27, 12);
-      ctx.stroke();
-    } else if (s.equipped === 'lanza') {
-      ctx.strokeStyle = '#7d5938';
-      ctx.lineWidth = 3.8;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(42, 0);
-      ctx.stroke();
-      ctx.fillStyle = tierCol(s.gearLevels.lanza);
-      ctx.beginPath();
-      ctx.moveTo(37, -5.5);
-      ctx.lineTo(54, 0);
-      ctx.lineTo(37, 5.5);
-      ctx.closePath();
-      ctx.fill();
-    } else if (s.equipped === 'arco') {
-      ctx.strokeStyle = tierCol(s.gearLevels.arco);
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(10, 0, 14, -Math.PI * 0.45, Math.PI * 0.45);
-      ctx.stroke();
-      ctx.strokeStyle = '#e8dfd0';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(12, -13.5);
-      ctx.lineTo(12, 13.5);
-      ctx.stroke();
-    } else if (s.equipped === 'antorcha') {
-      ctx.strokeStyle = '#6e4c2e';
-      ctx.lineWidth = 4.5;
-      ctx.beginPath();
-      ctx.moveTo(4, 0);
-      ctx.lineTo(28, 0);
-      ctx.stroke();
-      ctx.fillStyle = '#e86f24';
-      ctx.beginPath();
-      ctx.arc(31, 0, 7 + Math.sin(s.elapsed * 20) * 1.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffd670';
-      ctx.beginPath();
-      ctx.arc(31, 0, 3.8, 0, Math.PI * 2);
-      ctx.fill();
+    if (!eating && !sitting) {
+      ctx.save();
+      ctx.translate(dirX * 4, -8);
+      ctx.rotate(toolAngle);
+      if (s.equipped === 'hacha') {
+        ctx.strokeStyle = '#6e4e2e';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(31, 0);
+        ctx.stroke();
+        ctx.fillStyle = tierCol(s.gearLevels.hacha);
+        ctx.beginPath();
+        ctx.moveTo(22, -9);
+        ctx.lineTo(34, -7);
+        ctx.lineTo(33, 7);
+        ctx.lineTo(22, 5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (s.equipped === 'pico') {
+        ctx.strokeStyle = '#6e4e2e';
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(31, 0);
+        ctx.stroke();
+        ctx.strokeStyle = tierCol(s.gearLevels.pico);
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(27, -12);
+        ctx.quadraticCurveTo(34, 0, 27, 12);
+        ctx.stroke();
+      } else if (s.equipped === 'lanza') {
+        ctx.strokeStyle = '#7d5938';
+        ctx.lineWidth = 3.8;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(42, 0);
+        ctx.stroke();
+        ctx.fillStyle = tierCol(s.gearLevels.lanza);
+        ctx.beginPath();
+        ctx.moveTo(37, -5.5);
+        ctx.lineTo(54, 0);
+        ctx.lineTo(37, 5.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (s.equipped === 'arco') {
+        ctx.strokeStyle = tierCol(s.gearLevels.arco);
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(10, 0, 14, -Math.PI * 0.45, Math.PI * 0.45);
+        ctx.stroke();
+        const pull = s.swingTimer > 0 ? 8 : 0;
+        ctx.strokeStyle = '#e8dfd0';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(12, -13.5);
+        ctx.lineTo(12 - pull, 0);
+        ctx.lineTo(12, 13.5);
+        ctx.stroke();
+      } else if (s.equipped === 'antorcha') {
+        ctx.strokeStyle = '#6e4c2e';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(28, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#e86f24';
+        ctx.beginPath();
+        ctx.arc(31, 0, 7 + Math.sin(s.elapsed * 20) * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd670';
+        ctx.beginPath();
+        ctx.arc(31, 0, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
-    ctx.restore();
     ctx.restore();
   }
 
@@ -1826,6 +2184,8 @@ export class RealisticRenderer {
     for (const st of s.structures) {
       if (st.kind === 'campfire' && st.fuel > 0) {
         stamp(this.assets.glowAmberSprite, st.x, st.y - 6, 150);
+      } else if (st.kind === 'lamp') {
+        stamp(this.assets.glowAmberSprite, st.x, st.y - 28, 175);
       } else if (st.kind === 'house' || st.kind === 'big_house') {
         stamp(this.assets.glowAmberSprite, st.x, st.y - 8, 110);
       }
@@ -1912,8 +2272,8 @@ export class RealisticRenderer {
       (s.hasHelmet ? 45 : 0);
     cutLight(s.px, s.py, pLight);
     for (const st of s.structures) {
-      if ((st.kind === 'campfire' && st.fuel > 0) || st.kind === 'house' || st.kind === 'big_house') {
-        cutLight(st.x, st.y, 260);
+      if ((st.kind === 'campfire' && st.fuel > 0) || st.kind === 'lamp' || st.kind === 'house' || st.kind === 'big_house') {
+        cutLight(st.x, st.y, st.kind === 'lamp' ? 290 : 260);
       }
     }
     ctx.drawImage(this.lightCanvas, 0, 0, s.w, s.h);

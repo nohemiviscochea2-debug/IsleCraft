@@ -65,7 +65,9 @@ export type ResourceKind =
   | 'mushroom_patch'
   | 'carrot_patch'
   | 'barrel'
-  | 'ruin_pillar';
+  | 'ruin_pillar'
+  | 'ash_tree'
+  | 'salt_rock';
 
 export interface ResourceNode {
   id: string;
@@ -183,7 +185,13 @@ export type StructureKind =
   | 'chest'
   | 'house'
   | 'big_house'
-  | 'garden';
+  | 'garden'
+  | 'chair'
+  | 'table'
+  | 'bench'
+  | 'bed'
+  | 'lamp'
+  | 'rug';
 
 export interface WorldStructure {
   id: string;
@@ -198,6 +206,8 @@ export interface WorldStructure {
   gardenReady?: boolean;
   chestItems?: InventoryItem[];
   label?: string;
+  placePop?: number; // 0..1 bounce-in animation when placed
+  facing?: number; // optional facing for chairs/benches/beds
 }
 
 export interface EscapeSite {
@@ -234,7 +244,7 @@ export interface FloatingText {
 export interface CraftingRecipe {
   id: string;
   name: string;
-  category: ItemCategory | 'Campamento' | 'Aldea';
+  category: ItemCategory | 'Campamento' | 'Aldea' | 'Muebles';
   description: string;
   energyCost: number;
   requiresCampfire?: boolean;
@@ -319,6 +329,9 @@ export interface GameSnapshot {
   inventory: InventoryItem[];
   escape: Record<EscapeRouteId, { stage: number; maxStage: number; label: string }>;
   activePrompt: string | null;
+  canDismantleLabel: string | null;
+  playerPosture: 'stand' | 'sit' | 'lie';
+  nearTable: boolean;
   toast: string | null;
 
   openChestId: string | null;

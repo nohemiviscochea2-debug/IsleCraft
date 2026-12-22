@@ -148,6 +148,14 @@ export default function App() {
     gameRef.current?.sleep();
   }, []);
 
+  const handleDismantle = useCallback(() => {
+    gameRef.current?.dismantleNearestStructure();
+  }, []);
+
+  const handleStandUp = useCallback(() => {
+    gameRef.current?.standUp();
+  }, []);
+
   const handleUseItem = useCallback((id: string) => {
     gameRef.current?.useItem(id);
   }, []);
@@ -276,6 +284,8 @@ export default function App() {
           }}
           onToggleAudio={handleToggleAudio}
           onPause={handlePause}
+          onDismantle={handleDismantle}
+          onStandUp={handleStandUp}
         />
       )}
 

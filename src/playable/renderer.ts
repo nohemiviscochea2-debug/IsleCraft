@@ -2379,12 +2379,14 @@ export class RealisticRenderer {
 
   private renderWeatherOverlay(ctx: CanvasRenderingContext2D, s: RenderContextState) {
     if (s.weather === 'Lluvia tropical' || s.weather === 'Tormenta') {
-      const count = s.weather === 'Tormenta' ? 95 : 52;
+      const targetCount = s.weather === 'Tormenta' ? 95 : 52;
+      const count = Math.min(s.rainDrops.length, targetCount);
       ctx.strokeStyle = 'rgba(182, 214, 232, 0.36)';
       ctx.lineWidth = s.weather === 'Tormenta' ? 1.6 : 1.1;
       ctx.beginPath();
       for (let i = 0; i < count; i++) {
         const drop = s.rainDrops[i];
+        if (!drop) continue;
         const rx = ((drop.x + s.elapsed * 0.2 * drop.speed) % 1) * s.w;
         const ry = ((drop.y + s.elapsed * 1.2 * drop.speed) % 1) * s.h;
         ctx.moveTo(rx, ry);

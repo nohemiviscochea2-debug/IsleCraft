@@ -185,7 +185,7 @@ export class IslaCuervoGame {
     const terrainAssets = bakeRealisticTerrain();
     this.renderer = new RealisticRenderer(terrainAssets);
 
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 110; i++) {
       this.rainDrops.push({
         x: Math.random(),
         y: Math.random(),

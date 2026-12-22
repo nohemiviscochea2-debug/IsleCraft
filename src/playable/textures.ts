@@ -165,8 +165,8 @@ export function bakeRealisticTerrain(): TerrainAssets {
         const t = (elev - 0.095) / 0.037;
         rgb = mixRGB(midSea, reefSea, t);
         rgb = mixRGB(rgb, shallowFoam, Math.pow(t, 2.2) * 0.55);
-        const caustic = Math.pow(noise2D(wx * 0.075, wy * 0.075), 2) * 20;
-        rgb = [rgb[0] + caustic * 0.6, rgb[1] + caustic, rgb[2] + caustic * 0.85];
+        const caustic = Math.pow(noise2D(wx * 0.075, wy * 0.075), 2) * 28;
+        rgb = [rgb[0] + caustic * 0.65, rgb[1] + caustic * 1.05, rgb[2] + caustic * 0.92];
       } else if (elev < 0.175) {
         // Wet glistening shoreline sand
         const t = (elev - 0.132) / 0.043;
@@ -194,11 +194,11 @@ export function bakeRealisticTerrain(): TerrainAssets {
         jngCol = mixRGB(jngCol, jungleBright, clamp((grain - 0.35) * 1.4, 0, 1) * 0.45);
         if (pebble > 0.86) jngCol = mixRGB(jngCol, [92, 74, 46], 0.38); // fallen leaves/soil
 
-        // Cliff basalt with topographic strata contour bands
-        const strata = Math.abs(Math.sin(elev * 36 + micro * 2.5));
-        let clfCol = mixRGB(cliffDark, cliffMid, strata * 0.65 + micro * 0.35);
-        if (grain > 0.64) clfCol = mixRGB(clfCol, cliffMoss, (grain - 0.64) * 1.8);
-        if (pebble > 0.9) clfCol = mixRGB(clfCol, [142, 146, 142], 0.35);
+        // Cliff basalt with crisp topographic strata contour bands
+        const strata = Math.abs(Math.sin(elev * 44 + micro * 2.8));
+        let clfCol = mixRGB(cliffDark, cliffMid, strata * 0.72 + micro * 0.28);
+        if (grain > 0.61) clfCol = mixRGB(clfCol, cliffMoss, (grain - 0.61) * 1.9);
+        if (pebble > 0.87) clfCol = mixRGB(clfCol, [154, 158, 152], 0.42);
 
         // Cave dark volcanic slate
         let cavCol = mixRGB(caveDark, caveStone, micro * 0.7 + grain * 0.3);
@@ -318,9 +318,9 @@ export function bakeRealisticTerrain(): TerrainAssets {
     }
   }
 
-  // Scatter subtle micro-detail props (grass blades, ferns, shells, lilypads, pebbles)
+  // Scatter lush micro-detail props (grass blades, ferns, shells, lilypads, pebbles)
   const microProps: MicroProp[] = [];
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 640; i++) {
     const px = 180 + hash2(i, 101) * (WORLD_W - 360);
     const py = 180 + hash2(i, 211) * (WORLD_H - 360);
     const e = islandElevation(px, py);

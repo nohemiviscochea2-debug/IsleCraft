@@ -222,6 +222,30 @@ export function generateInitialWorld(): InitialWorldData {
   tryPlace(28, (z) => z === 'Manglar', 'mangrove_tree', 27, 46, 26);
   tryPlace(12, (z) => z === 'Manglar', 'driftwood', 18, 16, 16);
 
+  // New interactive activities: fishing spots, shell piles, wild mushrooms, shipwreck barrels
+  const fishingCoords: [number, number][] = [
+    [1140, 1890],
+    [1760, 1885],
+    [2240, 1690],
+    [760, 1520],
+  ];
+  for (const [fx, fy] of fishingCoords) {
+    addRes('fishing_spot', fx, fy, 34, 999);
+  }
+  tryPlace(14, (z, e) => z === 'Playa' && e > 0.16, 'shell_pile', 18, 10, 14);
+  tryPlace(16, (z) => z === 'Selva interior' || z === 'Cueva', 'mushroom_patch', 18, 10, 14);
+  const barrelCoords: [number, number][] = [
+    [1520, 1835],
+    [1345, 1735],
+    [1940, 1680],
+    [2190, 1405],
+    [940, 1590],
+    [1980, 745],
+  ];
+  for (const [bx, by] of barrelCoords) {
+    if (isClear(bx, by, 10)) addRes('barrel', bx, by, 21, 18);
+  }
+
   // Creatures by biome
   const spawnCreature = (
     kind: Creature['kind'],

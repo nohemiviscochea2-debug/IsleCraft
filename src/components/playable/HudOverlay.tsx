@@ -9,6 +9,8 @@ import {
   Moon,
   Package,
   Pause,
+  Pickaxe,
+  Shield,
   Swords,
   Volume2,
   VolumeX,
@@ -130,9 +132,10 @@ export function HudOverlay({
   }[] = [
     { key: '1', label: 'Mano', icon: <Hand className="h-4 w-4" />, active: snap.equipped === 'mano', onClick: () => onEquip('mano') },
     { key: '2', label: 'Hacha', icon: <Axe className="h-4 w-4" />, active: snap.equipped === 'hacha', onClick: () => onEquip('hacha') },
-    { key: '3', label: 'Lanza', icon: <Swords className="h-4 w-4" />, active: snap.equipped === 'lanza', onClick: () => onEquip('lanza') },
-    { key: '4', label: 'Antorcha', icon: <Flame className="h-4 w-4" />, active: snap.equipped === 'antorcha', onClick: () => onEquip('antorcha') },
-    { key: '5', label: 'Usar', icon: <Apple className="h-4 w-4" />, active: false, onClick: onQuickUse },
+    { key: '3', label: 'Pico', icon: <Pickaxe className="h-4 w-4" />, active: snap.equipped === 'pico', onClick: () => onEquip('pico') },
+    { key: '4', label: 'Lanza', icon: <Swords className="h-4 w-4" />, active: snap.equipped === 'lanza', onClick: () => onEquip('lanza') },
+    { key: '5', label: 'Antorcha', icon: <Flame className="h-4 w-4" />, active: snap.equipped === 'antorcha', onClick: () => onEquip('antorcha') },
+    { key: '6', label: 'Usar', icon: <Apple className="h-4 w-4" />, active: false, onClick: onQuickUse },
   ];
 
   return (
@@ -161,6 +164,12 @@ export function HudOverlay({
 
           <div className="hidden items-center gap-2.5 font-mono text-[10px] tabular-nums xl:flex">
             <span className={tempColor}>{snap.temperature}</span>
+            {snap.hasShield && (
+              <span className="flex items-center gap-1 text-[#f2c779]">
+                <Shield className="h-3 w-3" />
+                Escudo
+              </span>
+            )}
             <span className="text-[#cfc4ae]">
               {snap.weightKg.toFixed(1)}/{snap.maxWeightKg} kg
             </span>

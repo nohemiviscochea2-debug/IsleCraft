@@ -1,6 +1,9 @@
 import portadaImg from '../../assets/images/isla_cuervo_portada_1797950636418.jpg';
+import playaImg from '../../assets/images/isla_zona_playa_1797950636124.jpg';
+import acantiladoImg from '../../assets/images/isla_zona_acantilado_1797950637557.jpg';
+import selvaImg from '../../assets/images/isla_zona_selva_1797950636880.jpg';
 import type { GameSnapshot } from '../../playable/types.ts';
-import { Anchor, Compass, RotateCcw } from 'lucide-react';
+import { Anchor, Compass, Flame, Radio, RotateCcw } from 'lucide-react';
 
 interface TitleScreenProps {
   hasSave: boolean;
@@ -9,79 +12,203 @@ interface TitleScreenProps {
   onContinue: () => void;
 }
 
+const EMBERS = [
+  { left: '12%', bottom: '8%', size: 4, dur: '6.8s', delay: '0s', color: '#f5b85b' },
+  { left: '24%', bottom: '4%', size: 3, dur: '8.2s', delay: '1.4s', color: '#e87e3c' },
+  { left: '38%', bottom: '12%', size: 3.5, dur: '7.4s', delay: '2.8s', color: '#f2c779' },
+  { left: '54%', bottom: '6%', size: 2.5, dur: '9.1s', delay: '0.6s', color: '#d98a36' },
+  { left: '68%', bottom: '10%', size: 4, dur: '7.9s', delay: '3.2s', color: '#f5b85b' },
+  { left: '81%', bottom: '5%', size: 3, dur: '8.6s', delay: '1.9s', color: '#e87e3c' },
+  { left: '91%', bottom: '9%', size: 3, dur: '6.5s', delay: '4.1s', color: '#f2c779' },
+  { left: '46%', bottom: '2%', size: 2.5, dur: '7.2s', delay: '2.1s', color: '#f5d28e' },
+];
+
+const ROUTE_PREVIEWS = [
+  {
+    id: 'balsa',
+    title: 'Balsa oceánica',
+    zone: 'Playa sur',
+    desc: 'Troncos, cuerda y vela de naufragio.',
+    img: playaImg,
+    alt: 'Playa sur de Isla Cuervo',
+    color: 'text-[#89c4eb]',
+    icon: <Anchor className="h-3.5 w-3.5 text-[#89c4eb]" />,
+  },
+  {
+    id: 'baliza',
+    title: 'Baliza de fuego',
+    zone: 'Acantilado',
+    desc: 'Levanta una pira visible desde el mar.',
+    img: acantiladoImg,
+    alt: 'Acantilado de Isla Cuervo',
+    color: 'text-[#f0a552]',
+    icon: <Flame className="h-3.5 w-3.5 text-[#f0a552]" />,
+  },
+  {
+    id: 'radio',
+    title: 'Torre de radio',
+    zone: 'Cima norte',
+    desc: 'Rescata la bobina y batería en el manglar.',
+    img: selvaImg,
+    alt: 'Selva interior de Isla Cuervo',
+    color: 'text-[#84d99b]',
+    icon: <Radio className="h-3.5 w-3.5 text-[#84d99b]" />,
+  },
+];
+
 export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue }: TitleScreenProps) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0e1211] text-[#e8dfce]">
+    <div className="fixed inset-0 z-40 overflow-hidden bg-[#0b0f0e] text-[#e8dfce]">
+      {/* Animated panoramic artwork backdrop */}
       <img
         src={portadaImg}
         alt="Isla Cuervo al amanecer"
-        className="absolute inset-0 h-full w-full object-cover opacity-65"
+        referrerPolicy="no-referrer"
+        className="animate-kenburns absolute inset-0 h-full w-full object-cover opacity-72 will-change-transform"
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0e1211] via-[#0e1211]/55 to-[#0e1211]/35" />
 
-      <div className="relative z-10 flex w-full max-w-xl flex-col items-center px-6 py-4 text-center">
-        {/* Emblem */}
-        <svg
-          width="48"
-          height="48"
-          viewBox="0 0 64 64"
-          fill="none"
-          aria-hidden="true"
-          className="mb-2 text-[#d98a36] sm:h-14 sm:w-14"
-        >
-          <path
-            d="M32 10L46 28L38 30L50 48L32 42L14 48L26 30L18 28L32 10Z"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-            fill="rgba(217,138,54,0.12)"
+      {/* Multi-layer cinematic scrims for strong legibility */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#090d0c]/92 via-[#0c1210]/68 to-[#0a0f0e]/52" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#090d0c] via-transparent to-[#090d0c]/45" />
+
+      {/* Subtle drifting shoreline mist */}
+      <div
+        aria-hidden="true"
+        className="animate-fog pointer-events-none absolute -bottom-12 left-0 right-0 h-44 bg-gradient-to-t from-[#d6c9b0]/10 via-[#8ca39c]/6 to-transparent will-change-transform"
+      />
+
+      {/* Rising campfire embers */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {EMBERS.map((e, i) => (
+          <span
+            key={i}
+            className="animate-ember absolute rounded-full opacity-0 will-change-transform"
+            style={{
+              left: e.left,
+              bottom: e.bottom,
+              width: `${e.size}px`,
+              height: `${e.size}px`,
+              backgroundColor: e.color,
+              boxShadow: `0 0 8px ${e.color}`,
+              animationDuration: e.dur,
+              animationDelay: e.delay,
+            }}
           />
-          <circle cx="32" cy="24" r="3" fill="currentColor" />
-        </svg>
+        ))}
+      </div>
 
-        <h1 className="font-display text-4xl font-semibold tracking-tight text-[#f4ecdc] sm:text-6xl">
-          Isla Cuervo
-        </h1>
-        <p className="mt-1.5 max-w-md text-xs text-[#d6cbb6]/90 sm:mt-2 sm:text-sm">
-          Sobrevive al naufragio en formato horizontal: explora, recolecta, esquiva depredadores, fabrica tu campamento y escapa.
-        </p>
-
-        <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono text-[10px] text-[#cfc4ae]/85 sm:text-[11px]">
-          <span className="text-[#7db6db]">Balsa en la playa</span>
-          <span aria-hidden="true">·</span>
-          <span className="text-[#e89b49]">Baliza en el acantilado</span>
-          <span aria-hidden="true">·</span>
-          <span className="text-[#7fd196]">Radio en la cima</span>
+      {/* Main horizontal editorial layout */}
+      <div className="pt-safe pb-safe relative z-10 flex h-full w-full flex-col justify-between px-6 py-5 sm:px-10 sm:py-6 lg:px-14 lg:py-9">
+        {/* Quiet top bar */}
+        <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-[#cfc4ae]/80">
+          <span className="whitespace-nowrap">Supervivencia en tiempo real</span>
+          <span className="hidden whitespace-nowrap sm:inline">Formato horizontal · Guardado local</span>
         </div>
 
-        <div className="mt-5 flex w-full max-w-sm flex-col gap-2.5 sm:mt-6 sm:flex-row sm:justify-center sm:gap-3">
-          {hasSave && (
-            <button
-              type="button"
-              onClick={onContinue}
-              className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] transition hover:bg-[#e59a47] active:scale-[0.98]"
-            >
-              <Compass className="h-4 w-4" />
-              Continuar (Día {savedDay ?? 1})
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onStartNew}
-            className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
-              hasSave
-                ? 'border border-[#e8dfce]/30 bg-[#141a18]/90 text-[#f2e8d6] hover:border-[#d98a36]/70'
-                : 'bg-[#d98a36] text-[#121614] hover:bg-[#e59a47]'
-            }`}
-          >
-            <Anchor className="h-4 w-4" />
-            {hasSave ? 'Nueva partida' : 'Comenzar'}
-          </button>
+        {/* Center 2-column split */}
+        <div className="my-auto grid grid-cols-1 items-center gap-6 py-2 md:grid-cols-[1.15fr_0.95fr] lg:gap-12">
+          {/* Left hero anchor */}
+          <div className="flex flex-col items-start text-left">
+            {/* Compass Crest */}
+            <div className="mb-3 flex items-center gap-3">
+              <svg
+                width="42"
+                height="42"
+                viewBox="0 0 64 64"
+                fill="none"
+                aria-hidden="true"
+                className="shrink-0 text-[#d98a36] sm:h-12 sm:w-12"
+              >
+                <circle cx="32" cy="32" r="27" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.8" />
+                <path
+                  d="M32 7L39 27L57 32L39 37L32 57L25 37L7 32L25 27L32 7Z"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  fill="rgba(217,138,54,0.16)"
+                />
+                <circle cx="32" cy="32" r="3.5" fill="#f5d28e" />
+              </svg>
+              <div className="h-px w-14 bg-gradient-to-r from-[#d98a36]/80 to-transparent" />
+            </div>
+
+            <h1 className="font-display text-4xl leading-[1.02] font-semibold tracking-tight text-[#f6efe2] text-balance sm:text-5xl lg:text-6xl xl:text-7xl">
+              Isla Cuervo
+            </h1>
+
+            <p className="mt-2.5 max-w-lg text-xs leading-relaxed text-[#d9cfbb]/92 sm:mt-3 sm:text-sm lg:text-[15px]">
+              Explora selvas, acantilados, cuevas y manglares. Pesca en la orilla, coloca trampas, enciende fogatas, esquiva depredadores y elige tu ruta de escape.
+            </p>
+
+            {/* Primary CTA group */}
+            <div className="mt-4 flex w-full max-w-md flex-col gap-2.5 sm:mt-6 sm:flex-row sm:gap-3">
+              {hasSave && (
+                <button
+                  type="button"
+                  onClick={onContinue}
+                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] shadow-lg transition hover:bg-[#e59a47] active:scale-[0.98]"
+                >
+                  <Compass className="h-4 w-4 shrink-0" />
+                  Continuar (Día {savedDay ?? 1})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onStartNew}
+                className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-semibold transition active:scale-[0.98] ${
+                  hasSave
+                    ? 'border border-[#e8dfce]/30 bg-[#131917]/88 text-[#f4ecdc] hover:border-[#d98a36]/75'
+                    : 'bg-[#d98a36] text-[#121614] shadow-lg hover:bg-[#e59a47]'
+                }`}
+              >
+                <Anchor className="h-4 w-4 shrink-0" />
+                {hasSave ? 'Nueva partida' : 'Comenzar'}
+              </button>
+            </div>
+          </div>
+
+          {/* Right: 3 Escape Route Illustrated Cards (shown on landscape tablets/desktop & wide phones) */}
+          <div className="hidden flex-col gap-2.5 md:flex lg:gap-3">
+            <div className="font-mono text-[11px] text-[#cfc4ae]/80">
+              Tres rutas abiertas para escapar
+            </div>
+            {ROUTE_PREVIEWS.map((route) => (
+              <div
+                key={route.id}
+                className="group relative flex h-[74px] items-center gap-3.5 overflow-hidden rounded-lg border border-[#e8dfce]/16 bg-[#101514]/88 lg:h-[86px]"
+              >
+                <div className="relative h-full w-24 shrink-0 overflow-hidden bg-[#1a2220] lg:w-32">
+                  <img
+                    src={route.img}
+                    alt={route.alt}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-r from-transparent to-[#101514]/85" />
+                </div>
+                <div className="min-w-0 flex-1 pr-4">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold lg:text-sm">
+                    {route.icon}
+                    <span className={route.color}>{route.title}</span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[11px] text-[#cfc4ae]/85 lg:text-xs">
+                    {route.zone} · {route.desc}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        <p className="mt-4 font-mono text-[10px] tracking-wide text-[#cfc4ae]/75 sm:mt-5 sm:text-[11px]">
-          PC: WASD · Q Esquivar · E Acción · I · C &nbsp;·&nbsp; Móvil horizontal: Joystick + Acción
-        </p>
+        {/* Bottom quiet feature & control strip */}
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-[#e8dfce]/12 pt-3 font-mono text-[10px] text-[#cfc4ae]/78 sm:text-[11px]">
+          <span className="whitespace-nowrap">
+            Pesca · Trampas · Setas · Naufragio · Escudo · Refugios
+          </span>
+          <span className="whitespace-nowrap">
+            PC: WASD · Q Esquivar · E Acción · I · C &nbsp;·&nbsp; Móvil: Joystick + Acción
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -95,7 +222,7 @@ interface EndScreenProps {
 export function EndScreen({ snap, onRestart }: EndScreenProps) {
   const escaped = snap.status === 'escaped';
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1211]/88 px-5 text-[#e8dfce]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e1211]/90 px-5 text-[#e8dfce]">
       <div className="w-full max-w-md rounded-xl border border-[#d98a36]/35 bg-[#141a18] p-6 text-center shadow-2xl">
         <div
           className={`font-mono text-xs uppercase tracking-[0.2em] ${

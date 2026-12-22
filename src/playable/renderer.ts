@@ -940,6 +940,139 @@ export class RealisticRenderer {
       ctx.strokeStyle = 'rgba(110, 92, 68, 0.55)';
       ctx.lineWidth = 1.2;
       ctx.stroke();
+    } else if (r.kind === 'fishing_spot') {
+      // Shimmering turquoise reef ring with curving fish silhouettes & ripples
+      const ripple1 = 10 + ((elapsed * 18) % 26);
+      const ripple2 = 10 + ((elapsed * 18 + 13) % 26);
+      const spotGrad = ctx.createRadialGradient(sx, sy, 4, sx, sy, 36);
+      spotGrad.addColorStop(0, 'rgba(92, 198, 212, 0.42)');
+      spotGrad.addColorStop(0.65, 'rgba(42, 134, 158, 0.25)');
+      spotGrad.addColorStop(1, 'rgba(20, 82, 98, 0)');
+      ctx.fillStyle = spotGrad;
+      ctx.beginPath();
+      ctx.ellipse(sx, sy, 38, 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const rad of [ripple1, ripple2]) {
+        ctx.strokeStyle = `rgba(220, 250, 255, ${Math.max(0, 0.62 - rad / 42)})`;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, rad, rad * 0.66, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Circling fish shadows beneath surface
+      for (let i = 0; i < 3; i++) {
+        const a = elapsed * 1.45 + i * ((Math.PI * 2) / 3);
+        const fx = sx + Math.cos(a) * 18;
+        const fy = sy + Math.sin(a) * 11;
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillStyle = i === 0 ? 'rgba(218, 240, 246, 0.72)' : 'rgba(26, 62, 74, 0.62)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 7, 2.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-6, 0);
+        ctx.lineTo(-10, -3);
+        ctx.lineTo(-10, 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      // Tiny sparkling sun glint
+      if (Math.sin(elapsed * 5 + r.x) > 0.25) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(sx + 8, sy - 6, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (r.kind === 'shell_pile') {
+      // Wet sand depression + pearlescent fan shells & spiral conch
+      ctx.fillStyle = 'rgba(116, 98, 68, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 2, 21, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const shells: [number, number, number, string][] = [
+        [-7, 2, -0.3, '#ebe0cc'],
+        [6, 3, 0.4, '#d9cbb4'],
+        [0, -4, 0.1, '#f5ece0'],
+      ];
+      for (const [ox, oy, rot, col] of shells) {
+        ctx.save();
+        ctx.translate(sx + ox, sy + oy);
+        ctx.rotate(rot);
+        ctx.fillStyle = flash ? '#fff' : col;
+        ctx.strokeStyle = '#5c503e';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-6, 2);
+        ctx.arc(0, 2, 6, Math.PI, 0);
+        ctx.lineTo(0, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (r.kind === 'mushroom_patch') {
+      // Mossy forest bed + crimson-spotted & amber mushroom trio
+      ctx.fillStyle = 'rgba(42, 68, 36, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy + 4, 20, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const shrooms: [number, number, number, string][] = [
+        [-9, 2, 7.5, '#c95a3e'],
+        [8, 3, 6.5, '#d97a38'],
+        [0, -4, 9.5, '#b84830'],
+      ];
+      for (const [ox, oy, rad, capCol] of shrooms) {
+        ctx.fillStyle = flash ? '#fff' : '#e6dac2';
+        ctx.fillRect(sx + ox - 2.2, sy + oy - 2, 4.4, 8);
+        ctx.fillStyle = flash ? '#fff' : capCol;
+        ctx.beginPath();
+        ctx.arc(sx + ox, sy + oy - 2, rad, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#36140c';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        if (!flash) {
+          ctx.fillStyle = '#f5ead4';
+          ctx.beginPath();
+          ctx.arc(sx + ox - rad * 0.35, sy + oy - rad * 0.55, 1.3, 0, Math.PI * 2);
+          ctx.arc(sx + ox + rad * 0.3, sy + oy - rad * 0.4, 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else if (r.kind === 'barrel') {
+      this.castShadow(ctx, sx, sy + 11, 20, 9, sxSun, sySun, 0.35);
+      // Stave-built shipwreck barrel with rusted iron bands
+      const bGrad = ctx.createLinearGradient(sx - 16, sy - 14, sx + 16, sy + 12);
+      bGrad.addColorStop(0, flash ? '#fff' : '#9c6e44');
+      bGrad.addColorStop(0.55, flash ? '#fff' : '#734e2c');
+      bGrad.addColorStop(1, flash ? '#fff' : '#452e19');
+      ctx.fillStyle = bGrad;
+      ctx.beginPath();
+      ctx.roundRect(sx - 15, sy - 16, 30, 28, 8);
+      ctx.fill();
+      ctx.strokeStyle = '#24170c';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Top oval lid
+      ctx.fillStyle = flash ? '#fff' : '#a87d52';
+      ctx.beginPath();
+      ctx.ellipse(sx, sy - 15, 14, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Iron hoops
+      ctx.strokeStyle = '#3b3733';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(sx - 15, sy - 6);
+      ctx.quadraticCurveTo(sx, sy - 2, sx + 15, sy - 6);
+      ctx.moveTo(sx - 15, sy + 5);
+      ctx.quadraticCurveTo(sx, sy + 9, sx + 15, sy + 5);
+      ctx.stroke();
     }
 
     if (r.hp < r.maxHp && r.maxHp < 500) {
@@ -1048,6 +1181,54 @@ export class RealisticRenderer {
       ctx.moveTo(st.x + 46, st.y + 6);
       ctx.lineTo(st.x + 56, st.y + 18);
       ctx.stroke();
+    } else if (st.kind === 'trap') {
+      this.castShadow(ctx, st.x, st.y + 6, 22, 10, sxSun, sySun, 0.28);
+      const caught = Boolean(st.trapCaught);
+      const bounce = caught ? Math.abs(Math.sin(elapsed * 7)) * 4 : 0;
+
+      if (caught) {
+        ctx.strokeStyle = `rgba(242, 199, 121, ${0.45 + Math.sin(elapsed * 6) * 0.28})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.ellipse(st.x, st.y, 26, 17, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.save();
+      ctx.translate(st.x, st.y - bounce);
+      // Wooden snare crate frame
+      ctx.fillStyle = caught ? 'rgba(118, 84, 48, 0.72)' : 'rgba(62, 48, 32, 0.35)';
+      ctx.strokeStyle = '#8b633c';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(-18, -11, 36, 22, 3);
+      ctx.fill();
+      ctx.stroke();
+      // Woven hemp cross net
+      ctx.strokeStyle = '#d4be94';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-16, -9);
+      ctx.lineTo(16, 9);
+      ctx.moveTo(16, -9);
+      ctx.lineTo(-16, 9);
+      ctx.moveTo(-6, -11);
+      ctx.lineTo(-6, 11);
+      ctx.moveTo(6, -11);
+      ctx.lineTo(6, 11);
+      ctx.stroke();
+      // Bait or caught glint
+      ctx.fillStyle = caught ? '#f2c779' : '#c94c38';
+      ctx.beginPath();
+      ctx.arc(0, 0, caught ? 4.5 : 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (caught) {
+        ctx.font = '700 12px "DM Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f2c779';
+        ctx.fillText('¡Presa!', st.x, st.y - 22 - bounce);
+      }
     }
   }
 
@@ -1164,33 +1345,378 @@ export class RealisticRenderer {
   }
 
   private renderDrop(ctx: CanvasRenderingContext2D, d: GroundDrop, elapsed: number) {
-    const bob = Math.sin(d.bobPhase) * 3;
-    ctx.fillStyle = 'rgba(8, 12, 10, 0.36)';
+    const bob = Math.sin(elapsed * 2.8 + d.bobPhase) * 2.6;
+    const key = d.name.toLowerCase();
+
+    // Soft grounded contact shadow
+    ctx.fillStyle = 'rgba(8, 12, 10, 0.38)';
     ctx.beginPath();
-    ctx.ellipse(d.x, d.y + 6, 10, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(d.x, d.y + 7, 11, 4.8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const pulse = 0.22 + Math.sin(elapsed * 3.5 + d.bobPhase) * 0.08;
-    const color =
+    // Subtle pulsing amber rarity halo
+    const pulse = 0.16 + Math.sin(elapsed * 3.5 + d.bobPhase) * 0.08;
+    const haloColor =
       d.category === 'Comida y agua'
-        ? '#e89b49'
+        ? `rgba(232, 155, 73, ${pulse})`
         : d.category === 'Medicina'
-          ? '#72c286'
+          ? `rgba(114, 194, 134, ${pulse})`
           : d.category === 'Herramientas' || d.category === 'Armas y defensa'
-            ? '#8ab4cf'
-            : '#d6c5a3';
-    ctx.fillStyle = `rgba(242, 194, 102, ${pulse})`;
+            ? `rgba(138, 180, 207, ${pulse})`
+            : `rgba(230, 212, 175, ${pulse * 0.85})`;
+    ctx.fillStyle = haloColor;
     ctx.beginPath();
-    ctx.arc(d.x, d.y - 3 + bob, 13, 0, Math.PI * 2);
+    ctx.arc(d.x, d.y - 2 + bob, 14, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(d.x, d.y - 3 + bob, 6.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.55)';
-    ctx.beginPath();
-    ctx.arc(d.x - 2, d.y - 5 + bob, 2, 0, Math.PI * 2);
-    ctx.fill();
+
+    // Bespoke miniature painted item art
+    ctx.save();
+    ctx.translate(d.x, d.y - 3 + bob);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    if (key.includes('coco')) {
+      ctx.fillStyle = '#6b4426';
+      ctx.strokeStyle = '#24160b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#9c6b41';
+      ctx.beginPath();
+      ctx.arc(-2, -2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b1a0d';
+      ctx.beginPath();
+      ctx.arc(-1.5, 2, 1, 0, Math.PI * 2);
+      ctx.arc(2, 2.5, 1, 0, Math.PI * 2);
+      ctx.arc(0.6, 0, 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('bayas')) {
+      const col = key.includes('negras') ? '#3d244d' : '#c93c2e';
+      const hi = key.includes('negras') ? '#9e7ab8' : '#ffb0a3';
+      ctx.fillStyle = '#478042';
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 6, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const [bx, by] of [[-3.5, -1], [3.5, -1], [0, 3]]) {
+        ctx.fillStyle = col;
+        ctx.strokeStyle = '#1f0d0c';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = hi;
+        ctx.beginPath();
+        ctx.arc(bx - 1.1, by - 1.1, 1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (key.includes('pescado')) {
+      const col = key.includes('asado') ? '#b86b35' : '#58a0bf';
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#18242b';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(-1, 0, 8, 4.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6, 0);
+      ctx.lineTo(11, -4);
+      ctx.lineTo(11, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#141e24';
+      ctx.beginPath();
+      ctx.arc(-5, -1, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('carne') || key.includes('cangrejo')) {
+      ctx.fillStyle = key.includes('ahumada') ? '#7d4429' : '#bf4136';
+      ctx.strokeStyle = '#2e0e0b';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7.6, 5.5, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f2e8d2';
+      ctx.beginPath();
+      ctx.arc(1.5, -0.5, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('almeja')) {
+      ctx.fillStyle = '#e6dac4';
+      ctx.strokeStyle = '#40382c';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 2, 7.2, Math.PI, 0);
+      ctx.lineTo(0, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (key.includes('seta')) {
+      ctx.fillStyle = '#e8dcc6';
+      ctx.fillRect(-2, -1, 4, 7);
+      ctx.fillStyle = '#c95a3e';
+      ctx.strokeStyle = '#36140c';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, -1, 7.5, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff3de';
+      ctx.beginPath();
+      ctx.arc(-2.5, -4, 1.1, 0, Math.PI * 2);
+      ctx.arc(2.8, -3, 1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('agua')) {
+      ctx.fillStyle = '#4c9ec4';
+      ctx.strokeStyle = '#143040';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.quadraticCurveTo(8, 2, 0, 7.5);
+      ctx.quadraticCurveTo(-8, 2, 0, -8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#c7edfc';
+      ctx.beginPath();
+      ctx.arc(-2, 0, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('sopa')) {
+      ctx.fillStyle = '#805330';
+      ctx.strokeStyle = '#24150a';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 1, 7.5, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#d48d46';
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 7.2, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('vendaje') || key.includes('antiséptico') || key.includes('infusión')) {
+      ctx.fillStyle = key.includes('antiséptico') ? '#4ea67b' : '#ebe3d3';
+      ctx.strokeStyle = '#212622';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-6.5, -5.5, 13, 11, 2.5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = key.includes('antiséptico') ? '#e8fff2' : '#c9493b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -3.2);
+      ctx.lineTo(0, 3.2);
+      ctx.moveTo(-3.2, 0);
+      ctx.lineTo(3.2, 0);
+      ctx.stroke();
+    } else if (key.includes('hierba')) {
+      ctx.fillStyle = '#5bb06a';
+      ctx.strokeStyle = '#1b3820';
+      ctx.lineWidth = 1.1;
+      for (const a of [-0.7, 0.7]) {
+        ctx.save();
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.ellipse(0, -2, 3.5, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#f5e296';
+      ctx.beginPath();
+      ctx.arc(0, -5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('madera') || key.includes('tronco')) {
+      ctx.strokeStyle = '#241509';
+      ctx.lineWidth = key.includes('tronco') ? 9.5 : 7;
+      ctx.beginPath();
+      ctx.moveTo(-7, 4);
+      ctx.lineTo(7, -4);
+      ctx.stroke();
+      ctx.strokeStyle = key.includes('seca') ? '#b0916b' : '#7a5230';
+      ctx.lineWidth = key.includes('tronco') ? 7 : 4.6;
+      ctx.beginPath();
+      ctx.moveTo(-7, 4);
+      ctx.lineTo(7, -4);
+      ctx.stroke();
+      ctx.fillStyle = '#cfb082';
+      ctx.beginPath();
+      ctx.arc(7, -4, key.includes('tronco') ? 3.2 : 2.1, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('carbón')) {
+      ctx.fillStyle = '#2c3030';
+      ctx.strokeStyle = '#111313';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-7, 2);
+      ctx.lineTo(-4, -6);
+      ctx.lineTo(5, -5);
+      ctx.lineTo(7, 3);
+      ctx.lineTo(0, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e86f38';
+      ctx.beginPath();
+      ctx.arc(2, 1, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('pedernal') || key.includes('piedra')) {
+      const flint = key.includes('pedernal');
+      ctx.fillStyle = flint ? '#4b6170' : '#7c8280';
+      ctx.strokeStyle = '#1e2224';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-7, 3);
+      ctx.lineTo(-3, -7);
+      ctx.lineTo(6, -4);
+      ctx.lineTo(7, 5);
+      ctx.lineTo(-2, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = flint ? '#9ac6de' : '#b8beba';
+      ctx.beginPath();
+      ctx.moveTo(-3, -7);
+      ctx.lineTo(6, -4);
+      ctx.lineTo(0, 0);
+      ctx.closePath();
+      ctx.fill();
+    } else if (key.includes('cuerda')) {
+      ctx.strokeStyle = '#b8965c';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 6.5, 4.8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#7d6236';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 3.2, 2.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (key.includes('fibra')) {
+      ctx.strokeStyle = '#8db063';
+      ctx.lineWidth = 2.2;
+      for (const ox of [-3, 0, 3]) {
+        ctx.beginPath();
+        ctx.moveTo(ox - 2, 6);
+        ctx.quadraticCurveTo(ox + 2, 0, ox + 3, -6);
+        ctx.stroke();
+      }
+    } else if (key.includes('resina')) {
+      ctx.fillStyle = '#e08e24';
+      ctx.strokeStyle = '#472806';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, -7);
+      ctx.quadraticCurveTo(7.5, 2, 0, 7);
+      ctx.quadraticCurveTo(-7.5, 2, 0, -7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffe18f';
+      ctx.beginPath();
+      ctx.arc(-1.8, 0, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (key.includes('hueso')) {
+      ctx.strokeStyle = '#423b30';
+      ctx.lineWidth = 5.6;
+      ctx.beginPath();
+      ctx.moveTo(-6, 4);
+      ctx.lineTo(6, -4);
+      ctx.stroke();
+      ctx.strokeStyle = '#ede5d2';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(-6, 4);
+      ctx.lineTo(6, -4);
+      ctx.stroke();
+      ctx.fillStyle = '#ede5d2';
+      for (const [ox, oy] of [[-7, 2.5], [-5, 5.5], [5, -5.5], [7, -2.5]]) {
+        ctx.beginPath();
+        ctx.arc(ox, oy, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (key.includes('piel')) {
+      ctx.fillStyle = '#9c6a3e';
+      ctx.strokeStyle = '#2e1d0f';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-7, -5.5, 14, 11, 2.5);
+      ctx.fill();
+      ctx.stroke();
+    } else if (key.includes('tela')) {
+      ctx.fillStyle = '#ded0b4';
+      ctx.strokeStyle = '#3d3426';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-7, -4);
+      ctx.lineTo(7, -6);
+      ctx.lineTo(6, 6);
+      ctx.lineTo(-7, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (key.includes('bobina')) {
+      ctx.fillStyle = '#c9743c';
+      ctx.strokeStyle = '#381d0b';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.roundRect(-6.5, -5, 13, 10, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#f2ab72';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-6, -1.5);
+      ctx.lineTo(6, -1.5);
+      ctx.moveTo(-6, 1.5);
+      ctx.lineTo(6, 1.5);
+      ctx.stroke();
+    } else if (key.includes('batería')) {
+      ctx.fillStyle = '#3a4c54';
+      ctx.strokeStyle = '#141c20';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-7, -5, 14, 11);
+      ctx.strokeRect(-7, -5, 14, 11);
+      ctx.fillStyle = '#f5c65b';
+      ctx.beginPath();
+      ctx.moveTo(1, -3);
+      ctx.lineTo(-3, 1);
+      ctx.lineTo(1, 1);
+      ctx.lineTo(-1, 5);
+      ctx.lineTo(4, -1);
+      ctx.closePath();
+      ctx.fill();
+    } else if (key.includes('radio')) {
+      ctx.strokeStyle = '#99a8ad';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(4, -5);
+      ctx.lineTo(7, -11);
+      ctx.stroke();
+      ctx.fillStyle = '#4f5b5e';
+      ctx.strokeStyle = '#181f21';
+      ctx.lineWidth = 1.3;
+      ctx.fillRect(-7.5, -5, 15, 10.5);
+      ctx.strokeRect(-7.5, -5, 15, 10.5);
+      ctx.fillStyle = '#d98a36';
+      ctx.beginPath();
+      ctx.arc(4, 0, 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#c9a574';
+      ctx.strokeStyle = '#2e2418';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
   }
 
   private renderCreature(
@@ -1602,6 +2128,27 @@ export class RealisticRenderer {
       ctx.fill();
       ctx.fillStyle = '#d7e0e4';
       ctx.fillRect(31, -6, 2.5, 12);
+    } else if (s.equipped === 'pico') {
+      ctx.strokeStyle = '#6e4e2e';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(4, 0);
+      ctx.lineTo(31, 0);
+      ctx.stroke();
+      // Curved bone pick head
+      ctx.strokeStyle = '#ede3cc';
+      ctx.lineWidth = 4.5;
+      ctx.beginPath();
+      ctx.moveTo(27, -12);
+      ctx.quadraticCurveTo(34, 0, 27, 12);
+      ctx.stroke();
+      ctx.strokeStyle = '#c4a170';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(26, -3);
+      ctx.lineTo(30, 3);
+      ctx.stroke();
     } else if (s.equipped === 'lanza') {
       ctx.strokeStyle = '#7d5938';
       ctx.lineWidth = 3.8;

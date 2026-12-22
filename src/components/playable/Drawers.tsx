@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ESCAPE_STAGE_COSTS, RECIPES } from '../../playable/recipes.ts';
 import type { EscapeRouteId, GameSnapshot, ItemCategory } from '../../playable/types.ts';
+import { ItemIcon } from './ItemIcon.tsx';
 import {
   Anchor,
   Flame,
@@ -112,6 +113,7 @@ export function InventoryDrawer({ snap, onClose, onUse, onDrop }: InventoryDrawe
               {items.map((item) => {
                 const isGear =
                   item.name === 'Hacha primitiva' ||
+                  item.name === 'Pico de hueso' ||
                   item.name === 'Lanza' ||
                   item.name === 'Antorcha';
                 const canUse =
@@ -120,31 +122,36 @@ export function InventoryDrawer({ snap, onClose, onUse, onDrop }: InventoryDrawe
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2.5 rounded-lg border border-[#e8dfce]/10 bg-[#0e1211] px-3.5 py-2.5"
+                    className="flex items-center justify-between gap-2.5 rounded-lg border border-[#e8dfce]/10 bg-[#0e1211] px-3 py-2.5"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-baseline gap-2">
-                        <span className="truncate text-sm font-medium text-[#f2e8d6]">
-                          {item.name}
-                        </span>
-                        <span className="font-mono text-xs text-[#d98a36] tabular-nums">
-                          ×{item.quantity}
-                        </span>
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#e8dfce]/12 bg-[#161e1c]">
+                        <ItemIcon name={item.name} size={30} />
                       </div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11px] text-[#9e9482] tabular-nums">
-                        <span>{(item.quantity * item.unitWeightKg).toFixed(2)} kg</span>
-                        <span>·</span>
-                        <span
-                          className={
-                            item.condition === 'Podrido'
-                              ? 'text-[#e06b5c]'
-                              : item.condition === 'Roto'
-                                ? 'text-[#d98a36]'
-                                : 'text-[#8db898]'
-                          }
-                        >
-                          {item.condition}
-                        </span>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-2">
+                          <span className="truncate text-sm font-medium text-[#f2e8d6]">
+                            {item.name}
+                          </span>
+                          <span className="font-mono text-xs text-[#d98a36] tabular-nums">
+                            ×{item.quantity}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap gap-x-2 font-mono text-[11px] text-[#9e9482] tabular-nums">
+                          <span>{(item.quantity * item.unitWeightKg).toFixed(2)} kg</span>
+                          <span>·</span>
+                          <span
+                            className={
+                              item.condition === 'Podrido'
+                                ? 'text-[#e06b5c]'
+                                : item.condition === 'Roto'
+                                  ? 'text-[#d98a36]'
+                                  : 'text-[#8db898]'
+                            }
+                          >
+                            {item.condition}
+                          </span>
+                        </div>
                       </div>
                     </div>
 
@@ -253,14 +260,21 @@ export function CraftDrawer({ snap, onClose, onCraft }: CraftDrawerProps) {
                   key={r.id}
                   className="flex flex-col justify-between gap-2.5 rounded-lg border border-[#e8dfce]/10 bg-[#0e1211] p-3.5"
                 >
-                  <div>
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-[#f2e8d6]">{r.name}</span>
-                      <span className="font-mono text-[10px] text-[#9e9482]">
-                        {r.requiresCampfire ? 'Req. fogata' : `${r.energyCost} EN`}
-                      </span>
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#e8dfce]/12 bg-[#161e1c]">
+                      <ItemIcon name={r.resultItem?.name ?? r.name} size={32} />
                     </div>
-                    <p className="mt-1 text-xs leading-snug text-[#b8ae9a]">{r.description}</p>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-[#f2e8d6]">{r.name}</span>
+                        <span className="shrink-0 font-mono text-[10px] text-[#9e9482]">
+                          {r.requiresCampfire ? 'Req. fogata' : `${r.energyCost} EN`}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs leading-snug text-[#b8ae9a]">{r.description}</p>
+                    </div>
+                  </div>
+                  <div>
                     <div className="mt-2 flex flex-wrap gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums">
                       {r.ingredients.map((ing) => {
                         const have = countOf(ing.name);

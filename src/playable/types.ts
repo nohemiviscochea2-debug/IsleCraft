@@ -46,7 +46,11 @@ export type ResourceKind =
   | 'radio_wreck'
   | 'spring'
   | 'ship_wreck'
-  | 'mangrove_tree';
+  | 'mangrove_tree'
+  | 'fishing_spot'
+  | 'shell_pile'
+  | 'mushroom_patch'
+  | 'barrel';
 
 export interface ResourceNode {
   id: string;
@@ -102,11 +106,13 @@ export interface GroundDrop {
 
 export interface WorldStructure {
   id: string;
-  kind: 'campfire' | 'shelter';
+  kind: 'campfire' | 'shelter' | 'trap';
   x: number;
   y: number;
   radius: number;
   fuel: number; // 0-100 for campfire
+  trapTimer?: number; // countdown until trap catches prey
+  trapCaught?: boolean; // true when ready to collect
 }
 
 export interface EscapeSite {
@@ -155,7 +161,7 @@ export interface CraftingRecipe {
     category: ItemCategory;
     condition: ItemCondition;
   };
-  structureKind?: 'campfire' | 'shelter';
+  structureKind?: 'campfire' | 'shelter' | 'trap';
   unlockBackpack?: boolean;
 }
 
@@ -177,6 +183,7 @@ export interface GameSnapshot {
   weightKg: number;
   maxWeightKg: number;
   hasBackpack: boolean;
+  hasShield: boolean;
   hasRawMeat: boolean;
   nearCampfire: boolean;
   nearShelter: boolean;

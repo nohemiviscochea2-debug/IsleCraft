@@ -72,11 +72,69 @@ body,
   scrollbar-width: none;
 }
 
+@keyframes kenburns-slow {
+  0% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.1) translate3d(-1.5%, -1%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ember-float {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.9);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.78;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(26px, -110px, 0) scale(0.4);
+    opacity: 0;
+  }
+}
+
+@keyframes fog-drift {
+  0% {
+    transform: translate3d(-6%, 0, 0);
+  }
+  50% {
+    transform: translate3d(6%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-6%, 0, 0);
+  }
+}
+
+.animate-kenburns {
+  animation: kenburns-slow 26s ease-in-out infinite;
+}
+
+.animate-ember {
+  animation: ember-float linear infinite;
+}
+
+.animate-fog {
+  animation: fog-drift 18s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .transition-transform,
   .transition-opacity,
   .transition-colors,
   .transition-all {
     transition-duration: 0.01ms !important;
+  }
+  .animate-kenburns,
+  .animate-ember,
+  .animate-fog {
+    animation: none !important;
   }
 }

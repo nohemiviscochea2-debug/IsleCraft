@@ -241,6 +241,49 @@ export interface FloatingText {
   maxLife: number;
 }
 
+export type BuffId = 'speed' | 'strength' | 'cold_resist' | 'luck_fish' | 'shadow_ward' | 'regen';
+
+export interface ActiveBuff {
+  id: BuffId;
+  label: string;
+  remaining: number;
+  duration: number;
+  color: string;
+}
+
+export interface VfxRing {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  lineWidth: number;
+}
+
+export interface SmokeCloud {
+  x: number;
+  y: number;
+  r: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface FlareEffect {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
+export interface RainSplash {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+}
+
 export interface CraftingRecipe {
   id: string;
   name: string;
@@ -318,12 +361,20 @@ export interface GameSnapshot {
   hasShield: boolean;
   hasLantern: boolean;
   hasCompass: boolean;
+  hasBoots: boolean;
+  hasGloves: boolean;
+  hasCloak: boolean;
+  hasAmulet: boolean;
+  hasSpyglass: boolean;
+  hasNecklace: boolean;
+  hasMachete: boolean;
   hasRawMeat: boolean;
   hasBackpack: boolean;
   nearCampfire: boolean;
   nearShelter: boolean;
   equipped: EquippedTool;
   gearLevels: Record<UpgradeTrackId, number>;
+  activeBuffs: ActiveBuff[];
 
   injuries: string[];
   inventory: InventoryItem[];
@@ -365,6 +416,8 @@ export interface GameSnapshot {
     villagersRecruited: number;
     fishCaught: number;
     zonesVisited: number;
+    furnitureBuilt: number;
+    elixirsUsed: number;
   };
   endTitle?: string;
   endSummary?: string;

@@ -1,3 +1,4 @@
+import { rustBakeElevationRow } from './rustBridge.ts';
 import {
   CAMP_X,
   CAMP_Y,
@@ -234,11 +235,13 @@ export function bakeRealisticTerrain(): TerrainAssets {
   const ly = -0.62;
   const lz = 0.39;
 
+  const elevRow = new Float32Array(tw);
   for (let ty = 0; ty < th; ty++) {
     const wy = ty * scale;
+    rustBakeElevationRow(0, wy, scale, tw, elevRow);
     for (let tx = 0; tx < tw; tx++) {
       const wx = tx * scale;
-      const baseElev = islandElevation(wx, wy);
+      const baseElev = elevRow[tx];
       const micro = fbm(wx * 0.015, wy * 0.015, 2);
       const grain = noise2D(wx * 0.075, wy * 0.075);
       const warp = (micro - 0.5) * 0.035;

@@ -862,6 +862,225 @@ export function ItemIcon({ name, size = 32, className = '' }: ItemIconProps) {
         </>
       );
     }
+    if (key.includes('velocidad')) {
+      return (
+        <>
+          <rect x="15" y="6" width="6" height="4" rx="1" fill="#a88154" />
+          <path d="M14 10H22L26 23C26 27 23 29 18 29C13 29 10 27 10 23L14 10Z" fill="#46c2a5" stroke="#10362e" strokeWidth="1.5" />
+          <path d="M13 18H21M15 22H23" stroke="#d8fff5" strokeWidth="2.1" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('fuerza')) {
+      return (
+        <>
+          <rect x="15" y="6" width="6" height="4" rx="1" fill="#a88154" />
+          <path d="M14 10H22L26 23C26 27 23 29 18 29C13 29 10 27 10 23L14 10Z" fill="#e0702b" stroke="#421a06" strokeWidth="1.5" />
+          <path d="M18 14L22 19L18 25L14 19Z" fill="#ffe5a3" />
+        </>
+      );
+    }
+    if (key.includes('sombra')) {
+      return (
+        <>
+          <rect x="15" y="6" width="6" height="4" rx="1" fill="#6b5c7a" />
+          <path d="M14 10H22L26 23C26 27 23 29 18 29C13 29 10 27 10 23L14 10Z" fill="#4b2f69" stroke="#1a0d26" strokeWidth="1.5" />
+          <circle cx="18" cy="20" r="4.2" fill="#b48be0" opacity="0.78" />
+        </>
+      );
+    }
+    if (key.includes('tónico de pesca')) {
+      return (
+        <>
+          <rect x="15" y="6" width="6" height="4" rx="1" fill="#a88154" />
+          <path d="M14 10H22L26 23C26 27 23 29 18 29C13 29 10 27 10 23L14 10Z" fill="#2f85a8" stroke="#0d2a36" strokeWidth="1.5" />
+          <path d="M13 20C16 17 20 17 23 20C20 23 16 23 13 20Z" fill="#c7f2ff" />
+        </>
+      );
+    }
+    if (key.includes('té de volcán')) {
+      return (
+        <>
+          <path d="M9 16H24V22C24 26 21 28 16.5 28C12 28 9 26 9 22V16Z" fill="#5c2820" stroke="#240b08" strokeWidth="1.5" />
+          <path d="M24 18C28 18 28 24 24 24" stroke="#240b08" strokeWidth="1.8" fill="none" />
+          <ellipse cx="16.5" cy="17" rx="6" ry="2.2" fill="#ff7336" />
+          <path d="M14 11Q13 8 15 7M19 11Q18 8 20 7" stroke="#ffd2a6" strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('té helado')) {
+      return (
+        <>
+          <path d="M11 11H25L23 28H13L11 11Z" fill="#63b5a8" stroke="#183833" strokeWidth="1.5" />
+          <rect x="14" y="14" width="4" height="4" rx="1" fill="#e6fcff" opacity="0.85" />
+          <rect x="18.5" y="18" width="3.5" height="3.5" rx="1" fill="#e6fcff" opacity="0.75" />
+          <path d="M20 11L25 5" stroke="#d95f43" strokeWidth="2.1" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('aceite de coco')) {
+      return (
+        <>
+          <rect x="14" y="6" width="8" height="4" rx="1" fill="#a88154" />
+          <path d="M13 10H23L25 24C25 27.5 22 29 18 29C14 29 11 27.5 11 24L13 10Z" fill="#f0dfa8" stroke="#4f3e19" strokeWidth="1.5" />
+          <path d="M14 18H22" stroke="#ffffff" strokeWidth="2" opacity="0.7" />
+        </>
+      );
+    }
+    if (key.includes('brea')) {
+      return (
+        <>
+          <path d="M9 22C9 15 13 9 18 9C23 9 27 15 27 22C27 27 23 29 18 29C13 29 9 27 9 22Z" fill="#232226" stroke="#0d0d0f" strokeWidth="1.6" />
+          <path d="M13 17C14 14 16 13 18 13" stroke="#5f5d66" strokeWidth="2" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('polvo de cristal')) {
+      return (
+        <>
+          <path d="M7 25L15 11L21 13L29 25Z" fill="#63dcff" stroke="#184a59" strokeWidth="1.4" strokeLinejoin="round" />
+          <circle cx="15" cy="19" r="1.5" fill="#e8fbff" />
+          <circle cx="21" cy="21" r="1.4" fill="#e8fbff" />
+          <circle cx="18" cy="15" r="1.2" fill="#e8fbff" />
+        </>
+      );
+    }
+    if (key.includes('vidrio volcánico')) {
+      return (
+        <>
+          <path d="M10 26L14 9L24 12L28 24L18 29Z" fill="#2c2436" stroke="#120d17" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M14 9L24 12L19 20L10 26Z" fill="#5e4b73" />
+          <path d="M15 12L18 19" stroke="#d5b8f5" strokeWidth="1.4" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('pólvora')) {
+      return (
+        <>
+          <path d="M8 25L14 13L22 13L28 25Z" fill="#464b4f" stroke="#181b1d" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="15" cy="21" r="1.5" fill="#e8b85c" />
+          <circle cx="21" cy="20" r="1.5" fill="#e8b85c" />
+          <circle cx="18" cy="17" r="1.3" fill="#ff7f45" />
+        </>
+      );
+    }
+    if (key.includes('reliquia')) {
+      return (
+        <>
+          <circle cx="18" cy="18" r="10.5" fill="#d9a845" stroke="#453007" strokeWidth="1.6" />
+          <path d="M18 10L23 18L18 26L13 18Z" fill="#54d6e8" stroke="#1a4952" strokeWidth="1.2" />
+          <circle cx="18" cy="18" r="2.5" fill="#fff8d6" />
+        </>
+      );
+    }
+    if (key.includes('botas')) {
+      return (
+        <>
+          <path d="M10 10H19V21L28 23V28H10V10Z" fill="#8f5a30" stroke="#2c190a" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M10 14H19M10 25H28" stroke="#d9a559" strokeWidth="2" />
+        </>
+      );
+    }
+    if (key.includes('guantes')) {
+      return (
+        <>
+          <path d="M11 26V15C11 13 13 12 14.5 14V11C14.5 9 17.5 9 17.5 11V14V9C17.5 7 20.5 7 20.5 9V14V11C20.5 9 23.5 9 23.5 11V16C25 14 27 16 25.5 19L23 26H11Z" fill="#a86f3e" stroke="#2e1b0b" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M12 22H23" stroke="#e0c08f" strokeWidth="2" />
+        </>
+      );
+    }
+    if (key.includes('capa')) {
+      return (
+        <>
+          <path d="M13 8H23L29 29C24 27 21 28 18 29C15 28 12 27 7 29L13 8Z" fill="#704a32" stroke="#21140c" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M12 8C15 12 21 12 24 8" fill="#dfd4be" stroke="#3b3124" strokeWidth="1.3" />
+        </>
+      );
+    }
+    if (key.includes('catalejo')) {
+      return (
+        <>
+          <path d="M7 24L25 10L29 15L11 29Z" fill="#c99640" stroke="#3b2809" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M11 20L15 25M18 15L22 20" stroke="#5e4012" strokeWidth="1.8" />
+          <ellipse cx="27" cy="12.5" rx="2.2" ry="3.5" transform="rotate(-38 27 12.5)" fill="#8ce7ff" />
+        </>
+      );
+    }
+    if (key.includes('collar')) {
+      return (
+        <>
+          <path d="M10 11C10 22 14 26 18 26C22 26 26 22 26 11" stroke="#c9b489" strokeWidth="2.2" fill="none" />
+          <circle cx="13" cy="22" r="2.6" fill="#f0e7d1" stroke="#4f4432" strokeWidth="1" />
+          <circle cx="18" cy="25" r="3.4" fill="#ff9e82" stroke="#4f2216" strokeWidth="1" />
+          <circle cx="23" cy="22" r="2.6" fill="#f0e7d1" stroke="#4f4432" strokeWidth="1" />
+        </>
+      );
+    }
+    if (key.includes('amuleto')) {
+      return (
+        <>
+          <path d="M12 10L18 15L24 10" stroke="#d9a552" strokeWidth="2" fill="none" />
+          <path d="M18 13L26 21L18 29L10 21Z" fill="#e04c2d" stroke="#3d1108" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M18 16L22 21L18 26L14 21Z" fill="#ffc95e" />
+        </>
+      );
+    }
+    if (key.includes('machete')) {
+      return (
+        <>
+          <path d="M7 27L13 21" stroke="#6b4423" strokeWidth="4.2" strokeLinecap="round" />
+          <path d="M12 20L27 6L30 12L17 24Z" fill="#9fb0ba" stroke="#1e2529" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M15 20L27 9" stroke="#e2edf5" strokeWidth="1.5" strokeLinecap="round" />
+        </>
+      );
+    }
+    if (key.includes('bomba de humo')) {
+      return (
+        <>
+          <circle cx="18" cy="20" r="9" fill="#464d52" stroke="#181b1d" strokeWidth="1.5" />
+          <path d="M18 11C19 7 22 6 24 8" stroke="#c9b489" strokeWidth="2" strokeLinecap="round" />
+          <circle cx="25" cy="8" r="2.4" fill="#d9dfe3" />
+          <circle cx="14" cy="17" r="2" fill="#7c878f" opacity="0.7" />
+        </>
+      );
+    }
+    if (key.includes('bengala')) {
+      return (
+        <>
+          <rect x="13" y="13" width="10" height="16" rx="2" fill="#c9382b" stroke="#380c08" strokeWidth="1.5" />
+          <rect x="13" y="20" width="10" height="3" fill="#f0e8d6" />
+          <circle cx="18" cy="9" r="5" fill="#ff7336" opacity="0.85" />
+          <circle cx="18" cy="9" r="2.5" fill="#fff3b0" />
+        </>
+      );
+    }
+    if (key.includes('empanada')) {
+      return (
+        <>
+          <path d="M6 22C6 12 12 9 18 9C24 9 30 12 30 22Z" fill="#d99643" stroke="#4a2e0b" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M9 21H27" stroke="#f7cf86" strokeWidth="2" strokeDasharray="3 2" />
+        </>
+      );
+    }
+    if (key.includes('pincho')) {
+      return (
+        <>
+          <path d="M7 29L29 7" stroke="#7c5632" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="13" cy="23" r="4" fill="#5b9ab5" stroke="#142b36" strokeWidth="1.2" />
+          <circle cx="19" cy="17" r="3.8" fill="#dfd4bf" stroke="#3b3428" strokeWidth="1.2" />
+          <circle cx="24" cy="12" r="3.5" fill="#e06b43" stroke="#3d170b" strokeWidth="1.2" />
+        </>
+      );
+    }
+    if (key.includes('jalea real')) {
+      return (
+        <>
+          <rect x="12" y="7" width="12" height="4" rx="1.5" fill="#d9a13b" stroke="#452f06" strokeWidth="1.2" />
+          <path d="M10 11H26C28 17 28 25 22 28H14C8 25 8 17 10 11Z" fill="#ffbe33" stroke="#593800" strokeWidth="1.5" />
+          <path d="M18 14L20 19L25 19.5L21 22.5L22 27L18 24L14 27L15 22.5L11 19.5L16 19Z" fill="#fff8c9" />
+        </>
+      );
+    }
     // Default survival bundle icon
     return (
       <>

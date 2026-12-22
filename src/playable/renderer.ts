@@ -1,17 +1,22 @@
 import type { GameSettings } from './settings.ts';
 import { CHUNK_SIZE, chunkKey, type MicroProp, type TerrainAssets } from './textures.ts';
 import type {
+  ActiveBuff,
   Creature,
   DeathBag,
   EquippedTool,
   EscapeSite,
+  FlareEffect,
   FloatingText,
   GroundDrop,
   Particle,
   Projectile,
+  RainSplash,
   ResourceNode,
+  SmokeCloud,
   TideType,
   UpgradeTrackId,
+  VfxRing,
   Villager,
   WeatherType,
   WorldStructure,
@@ -40,6 +45,8 @@ export interface RenderContextState {
   hasShield: boolean;
   hasLantern: boolean;
   hasCompass: boolean;
+  hasSpyglass: boolean;
+  activeBuffs: ActiveBuff[];
   equipped: EquippedTool;
   gearLevels: Record<UpgradeTrackId, number>;
   swingTimer: number;
@@ -65,6 +72,10 @@ export interface RenderContextState {
   villagers: Villager[];
   projectiles: Projectile[];
   particles: Particle[];
+  vfxRings: VfxRing[];
+  smokeClouds: SmokeCloud[];
+  flares: FlareEffect[];
+  rainSplashes: RainSplash[];
   floatingTexts: FloatingText[];
   activeTarget: { label: string; x: number; y: number } | null;
   status: string;
@@ -255,6 +266,36 @@ export class RealisticRenderer {
       this.renderEscapeSite(ctx, site, elapsed, sun.sx, sun.sy, drawShadows);
     }
 
+    // 6b. Rain splash ripples on ground (non-low quality)
+    if (!isLow && s.rainSplashes.length > 0) {
+      ctx.strokeStyle = 'rgba(204, 232, 246, 0.42)';
+      ctx.lineWidth = 1.1;
+      for (const sp of s.rainSplashes) {
+        const prog = 1 - sp.life / sp.maxLife;
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.65);
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, 2 + prog * 12, 1 + prog * 5.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 6c. Active buff aura ring beneath player
+    if (s.activeBuffs.length > 0 && s.status === 'playing') {
+      for (let bi = 0; bi < Math.min(2, s.activeBuffs.length); bi++) {
+        const b = s.activeBuffs[bi];
+        const pulse = 20 + bi * 7 + Math.sin(elapsed * 5 + bi * 2) * 3;
+        ctx.save();
+        ctx.strokeStyle = b.color;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(s.px, s.py + 8, pulse, pulse * 0.56, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // 7. Depth-sorted world entities
     const drawList: { y: number; fn: () => void }[] = [];
 
@@ -326,13 +367,76 @@ export class RealisticRenderer {
       ctx.restore();
     }
 
-    // 9. Particles
+    // 9. Particles & rich VFX (rings, smoke bomb clouds, flares)
+    if (s.vfxRings.length > 0) {
+      for (const ring of s.vfxRings) {
+        const a = Math.max(0, ring.life / ring.maxLife);
+        ctx.save();
+        ctx.globalAlpha = a * 0.85;
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = ring.lineWidth * (0.5 + a * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(ring.x, ring.y, ring.r, ring.r * 0.65, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    if (s.smokeClouds.length > 0) {
+      for (const sm of s.smokeClouds) {
+        const ratio = sm.life / sm.maxLife;
+        const alpha = Math.min(0.68, ratio * 0.85);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#5c666e';
+        const swirl = elapsed * 0.9;
+        for (let k = 0; k < 5; k++) {
+          const ang = swirl + (k * Math.PI * 2) / 5;
+          const ox = Math.cos(ang) * sm.r * 0.32;
+          const oy = Math.sin(ang) * sm.r * 0.22;
+          ctx.beginPath();
+          ctx.arc(sm.x + ox, sm.y + oy, sm.r * (0.48 + (k % 2) * 0.14), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#8b969e';
+        ctx.globalAlpha = alpha * 0.5;
+        ctx.beginPath();
+        ctx.arc(sm.x, sm.y - 6, sm.r * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    if (s.flares.length > 0) {
+      for (const fl of s.flares) {
+        const pulse = 1 + Math.sin(elapsed * 18) * 0.22;
+        ctx.save();
+        ctx.fillStyle = '#c9382b';
+        ctx.fillRect(fl.x - 3, fl.y - 10, 6, 12);
+        ctx.fillStyle = '#ff6b3d';
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y - 12, 9 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff5c2';
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y - 12, 4.5 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     if (settings.showParticles && s.particles.length > 0) {
       for (const p of s.particles) {
         const a = Math.max(0, p.life / p.maxLife);
         ctx.globalAlpha = a;
         ctx.fillStyle = p.color;
-        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+        if (p.size >= 4.5) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+        }
       }
       ctx.globalAlpha = 1;
     }
@@ -2198,6 +2302,10 @@ export class RealisticRenderer {
         stamp(this.assets.glowCrystalSprite, r.x, r.y - 12, 68);
       }
     }
+    for (const fl of s.flares) {
+      const pulse = 1 + Math.sin(s.elapsed * 16) * 0.14;
+      stamp(this.assets.glowDeathSprite, fl.x, fl.y - 12, 230 * pulse);
+    }
     ctx.restore();
   }
 
@@ -2275,6 +2383,10 @@ export class RealisticRenderer {
       if ((st.kind === 'campfire' && st.fuel > 0) || st.kind === 'lamp' || st.kind === 'house' || st.kind === 'big_house') {
         cutLight(st.x, st.y, st.kind === 'lamp' ? 290 : 260);
       }
+    }
+    for (const fl of s.flares) {
+      const pulse = 1 + Math.sin(s.elapsed * 15) * 0.12;
+      cutLight(fl.x, fl.y - 8, 340 * pulse);
     }
     ctx.drawImage(this.lightCanvas, 0, 0, s.w, s.h);
   }
@@ -2402,13 +2514,23 @@ export class RealisticRenderer {
       }
     }
 
-    // Villagers (only visible close or with compass)
+    // Villagers (only visible close or with compass/spyglass)
     for (const v of s.villagers) {
-      if (!s.hasCompass && v.rescued && Math.hypot(v.x - s.px, v.y - s.py) > 1200) continue;
+      if (!s.hasCompass && !s.hasSpyglass && v.rescued && Math.hypot(v.x - s.px, v.y - s.py) > 1200) continue;
       ctx.fillStyle = v.rescued ? '#7fd196' : '#ffe078';
       ctx.beginPath();
       ctx.arc(mx + (v.x / WORLD_W) * mw, my + (v.y / WORLD_H) * mh, 2.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // With Catalejo (spyglass), reveal nearby bosses/crystals/crates on minimap!
+    if (s.hasSpyglass) {
+      for (const c of s.creatures) {
+        if (c.boss || Math.hypot(c.x - s.px, c.y - s.py) < 1500) {
+          ctx.fillStyle = c.boss ? '#ff6438' : c.aggressive ? 'rgba(235, 110, 92, 0.8)' : 'rgba(215, 224, 210, 0.55)';
+          ctx.fillRect(mx + (c.x / WORLD_W) * mw - (c.boss ? 2.5 : 1), my + (c.y / WORLD_H) * mh - (c.boss ? 2.5 : 1), c.boss ? 5 : 2, c.boss ? 5 : 2);
+        }
+      }
     }
 
     // Escape sites

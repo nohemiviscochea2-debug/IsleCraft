@@ -246,6 +246,21 @@ export function HudOverlay({
             {snap.nearestDeathBagDist !== null ? ` (~${snap.nearestDeathBagDist} m)` : ''}
           </div>
         )}
+        {snap.activeBuffs.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {snap.activeBuffs.map((buff) => (
+              <div
+                key={buff.id}
+                className="flex items-center gap-1.5 rounded-lg border bg-[#0e1211]/88 px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums"
+                style={{ borderColor: `${buff.color}88`, color: buff.color }}
+              >
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: buff.color }} />
+                <span>{buff.label}</span>
+                <span className="text-[#e8dfce]/85">{Math.ceil(buff.remaining)} s</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Transient toast & contextual cozy/dismantle actions */}

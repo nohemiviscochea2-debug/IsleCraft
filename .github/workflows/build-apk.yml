@@ -38,6 +38,18 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Setup Rust (for APK WASM acceleration)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Compile Rust WASM performance core (APK only)
+        run: |
+          cargo build --release --manifest-path rust-core/Cargo.toml --target wasm32-unknown-unknown
+          mkdir -p public/wasm
+          cp rust-core/target/wasm32-unknown-unknown/release/isla_cuervo_core.wasm public/wasm/isla_cuervo_core.wasm
+          ls -lh public/wasm/isla_cuervo_core.wasm
+
       - name: Build web bundle
         run: npm run build
 

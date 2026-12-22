@@ -23,5 +23,5 @@ GitHub Actions adjuntará automáticamente `app-debug.apk` en la sección **Rele
 
 ## Modo Híbrido (Web vs. APK)
 
-- **En la web**: el Game Master usa el endpoint `/api/gm-turn` impulsado por IA para interpretar acciones libres con máxima riqueza narrativa.
-- **En el APK Android (o sin conexión)**: el juego cambia de forma transparente a un motor de supervivencia local 100% offline que conserva las mismas reglas de peso (15 kg), clima, marea, fauna, heridas, crafteo y las tres rutas de escape (Radio, Balsa oceánica y Baliza).
+- **En la web**: el juego usa TypeScript puro de forma inmediata (no requiere compilar Rust para probarlo en el navegador).
+- **En el APK Android (GitHub Actions)**: el flujo compila automáticamente el módulo **Rust → WebAssembly** (`rust-core/`) y lo incluye en el APK para acelerar cálculos matemáticos del terreno, distancias y lotes de partículas en móviles y televisores Android TV.

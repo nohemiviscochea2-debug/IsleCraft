@@ -2,6 +2,7 @@ export type QualityPreset = 'tv_low' | 'balanced' | 'high';
 export type ControlScheme = 'auto' | 'pc' | 'touch' | 'tv';
 export type ResolutionScale = '0.75' | '1.0' | '1.25' | 'auto';
 export type FpsLimit = 30 | 60;
+export type CameraMode = 'first_person' | 'third_person' | 'overhead';
 
 export type ActionBindingKey =
   | 'moveUp'
@@ -25,6 +26,8 @@ export type KeyBindings = Record<ActionBindingKey, string>;
 
 export interface GameSettings {
   quality: QualityPreset;
+  cameraMode: CameraMode;
+  lookSensitivity: number; // 0.4..2.0
   resolutionScale: ResolutionScale;
   fpsLimit: FpsLimit;
   showShadows: boolean;
@@ -135,6 +138,8 @@ export function getDefaultSettings(): GameSettings {
   const quality: QualityPreset = isTv ? 'tv_low' : 'balanced';
   return {
     quality,
+    cameraMode: 'first_person',
+    lookSensitivity: 1.0,
     ...presetToFlags(quality),
     showMinimap: true,
     controlScheme: isTv ? 'tv' : 'auto',

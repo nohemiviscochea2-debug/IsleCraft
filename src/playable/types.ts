@@ -1,3 +1,5 @@
+import type { MapId } from './maps.ts';
+import type { SaveSlotMeta } from './saves.ts';
 import type { GameSettings } from './settings.ts';
 
 export type ZoneId =
@@ -425,5 +427,9 @@ export interface GameSnapshot {
   audioOn: boolean;
   hasSave: boolean;
   savedDay?: number;
+  mapId: MapId;
+  mapName: string;
+  activeSaveId: string | null;
+  savedSlots: SaveSlotMeta[];
   settings: GameSettings;
 }

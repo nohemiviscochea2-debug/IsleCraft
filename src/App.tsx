@@ -13,6 +13,7 @@ import { HudOverlay } from './components/playable/HudOverlay.tsx';
 import { RotateGuard } from './components/playable/RotateGuard.tsx';
 import { EndScreen, TitleScreen } from './components/playable/TitleAndEnd.tsx';
 import { IslaCuervoGame } from './playable/engine.ts';
+import type { MapId } from './playable/maps.ts';
 import type { GameSettings } from './playable/settings.ts';
 import type { EquippedTool, GameSnapshot, UpgradeTrackId, VillagerRole } from './playable/types.ts';
 
@@ -20,6 +21,7 @@ type DrawerTab = 'none' | 'inventory' | 'craft' | 'upgrade' | 'missions' | 'vill
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvas3dRef = useRef<HTMLCanvasElement | null>(null);
   const gameRef = useRef<IslaCuervoGame | null>(null);
   const [snap, setSnap] = useState<GameSnapshot | null>(null);
   const [drawer, setDrawer] = useState<DrawerTab>('none');
@@ -27,9 +29,13 @@ export default function App() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const engine = new IslaCuervoGame(canvas, (nextSnap) => {
-      setSnap(nextSnap);
-    });
+    const engine = new IslaCuervoGame(
+      canvas,
+      (nextSnap) => {
+        setSnap(nextSnap);
+      },
+      canvas3dRef.current,
+    );
     gameRef.current = engine;
     return () => {
       engine.dispose();
@@ -102,17 +108,30 @@ export default function App() {
     setDrawer('none');
   }, [drawer]);
 
-  const handleStartNew = useCallback(() => {
+  const handleStartNew = useCallback((mapId?: MapId) => {
     tryLockLandscape();
     setDrawer('none');
-    gameRef.current?.startNewGame();
+    gameRef.current?.startNewGame(mapId);
   }, [tryLockLandscape]);
 
-  const handleContinue = useCallback(() => {
+  const handleContinue = useCallback((slotId?: string) => {
     tryLockLandscape();
     setDrawer('none');
-    gameRef.current?.continueGame();
+    gameRef.current?.continueGame(slotId);
   }, [tryLockLandscape]);
+
+  const handleDeleteSave = useCallback((slotId: string) => {
+    gameRef.current?.deleteSaveSlotById(slotId);
+  }, []);
+
+  const handleReturnToTitle = useCallback(() => {
+    setDrawer('none');
+    gameRef.current?.returnToTitle();
+  }, []);
+
+  const handleCycleCamera = useCallback(() => {
+    gameRef.current?.cycleCameraMode();
+  }, []);
 
   const handleRespawn = useCallback(() => {
     setDrawer('none');
@@ -224,11 +243,20 @@ export default function App() {
 
   return (
     <div className="relative h-dvh w-screen overflow-hidden bg-[#0e1211] select-none">
-      {/* Isolated real-time 2D survival canvas */}
+      {/* Isolated real-time 2D & 3D character-perspective canvases */}
       <div className="absolute inset-0">
         <canvas
           ref={canvasRef}
-          className="block h-full w-full cursor-crosshair"
+          className={`block h-full w-full cursor-crosshair ${
+            snap && snap.settings.cameraMode !== 'overhead' ? 'hidden' : ''
+          }`}
+          style={{ touchAction: 'none' }}
+        />
+        <canvas
+          ref={canvas3dRef}
+          className={`block h-full w-full cursor-crosshair ${
+            !snap || snap.settings.cameraMode === 'overhead' ? 'hidden' : ''
+          }`}
           style={{ touchAction: 'none' }}
         />
       </div>
@@ -238,8 +266,11 @@ export default function App() {
         <TitleScreen
           hasSave={snap.hasSave}
           savedDay={snap.savedDay}
+          savedSlots={snap.savedSlots}
+          activeMapId={snap.mapId}
           onStartNew={handleStartNew}
           onContinue={handleContinue}
+          onDeleteSave={handleDeleteSave}
           onOpenSettings={() => {
             gameRef.current?.playUiClick();
             setDrawer('settings');
@@ -286,6 +317,7 @@ export default function App() {
           onPause={handlePause}
           onDismantle={handleDismantle}
           onStandUp={handleStandUp}
+          onCycleCamera={handleCycleCamera}
         />
       )}
 
@@ -351,13 +383,14 @@ export default function App() {
           onOpenUpgrade={() => openFromPause('upgrade')}
           onOpenMissions={() => openFromPause('missions')}
           onOpenVillage={() => openFromPause('village')}
-          onRestart={handleStartNew}
+          onRestart={() => handleStartNew(snap.mapId)}
+          onReturnToTitle={handleReturnToTitle}
         />
       )}
 
       {/* Death / Victory Modal */}
       {snap && (snap.status === 'dead' || snap.status === 'escaped') && (
-        <EndScreen snap={snap} onRespawn={handleRespawn} onRestart={handleStartNew} />
+        <EndScreen snap={snap} onRespawn={handleRespawn} onRestart={() => handleStartNew(snap.mapId)} />
       )}
 
       {/* Portrait mobile rotation prompt */}

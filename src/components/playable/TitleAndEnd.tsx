@@ -1,16 +1,19 @@
+import { useState } from 'react';
 import portadaImg from '../../assets/images/isla_cuervo_portada_1797950636418.jpg';
 import apkIconImg from '../../assets/images/apk_icon_isla_cuervo_1797956086924.jpg';
-import playaImg from '../../assets/images/isla_zona_playa_1797950636124.jpg';
-import acantiladoImg from '../../assets/images/isla_zona_acantilado_1797950637557.jpg';
-import selvaImg from '../../assets/images/isla_zona_selva_1797950636880.jpg';
+import { MAP_CATALOG, type MapId } from '../../playable/maps.ts';
+import { formatRelativeDate, type SaveSlotMeta } from '../../playable/saves.ts';
 import type { GameSnapshot } from '../../playable/types.ts';
-import { Anchor, Compass, Flame, Radio, RotateCcw, Settings } from 'lucide-react';
+import { Anchor, Compass, Home, MapPin, Play, RotateCcw, Settings, Trash2, Users } from 'lucide-react';
 
 interface TitleScreenProps {
   hasSave: boolean;
   savedDay?: number;
-  onStartNew: () => void;
-  onContinue: () => void;
+  savedSlots: SaveSlotMeta[];
+  activeMapId: MapId;
+  onStartNew: (mapId: MapId) => void;
+  onContinue: (slotId?: string) => void;
+  onDeleteSave: (slotId: string) => void;
   onOpenSettings: () => void;
 }
 
@@ -25,40 +28,20 @@ const EMBERS = [
   { left: '46%', bottom: '2%', size: 2.5, dur: '7.2s', delay: '2.1s', color: '#f5d28e' },
 ];
 
-const ROUTE_PREVIEWS = [
-  {
-    id: 'balsa',
-    title: 'Balsa oceánica',
-    zone: 'Playa sur',
-    desc: 'Troncos, cuerda y vela de naufragio.',
-    img: playaImg,
-    alt: 'Playa sur de Isla Cuervo',
-    color: 'text-[#89c4eb]',
-    icon: <Anchor className="h-3.5 w-3.5 text-[#89c4eb]" />,
-  },
-  {
-    id: 'baliza',
-    title: 'Baliza de fuego',
-    zone: 'Acantilado',
-    desc: 'Levanta una pira visible desde el mar.',
-    img: acantiladoImg,
-    alt: 'Acantilado de Isla Cuervo',
-    color: 'text-[#f0a552]',
-    icon: <Flame className="h-3.5 w-3.5 text-[#f0a552]" />,
-  },
-  {
-    id: 'radio',
-    title: 'Torre de radio',
-    zone: 'Cima norte',
-    desc: 'Rescata la bobina y batería en el manglar.',
-    img: selvaImg,
-    alt: 'Selva interior de Isla Cuervo',
-    color: 'text-[#84d99b]',
-    icon: <Radio className="h-3.5 w-3.5 text-[#84d99b]" />,
-  },
-];
+export function TitleScreen({
+  hasSave,
+  savedDay,
+  savedSlots,
+  activeMapId,
+  onStartNew,
+  onContinue,
+  onDeleteSave,
+  onOpenSettings,
+}: TitleScreenProps) {
+  const [selectedMap, setSelectedMap] = useState<MapId>(activeMapId);
+  const [rightTab, setRightTab] = useState<'maps' | 'saves'>(savedSlots.length > 0 ? 'saves' : 'maps');
+  const chosenMap = MAP_CATALOG.find((m) => m.id === selectedMap) ?? MAP_CATALOG[0];
 
-export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenSettings }: TitleScreenProps) {
   return (
     <div className="fixed inset-0 z-40 overflow-hidden bg-[#0b0f0e] text-[#e8dfce]">
       {/* Animated panoramic artwork backdrop */}
@@ -66,18 +49,12 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenS
         src={portadaImg}
         alt="Isla Cuervo al amanecer"
         referrerPolicy="no-referrer"
-        className="animate-kenburns absolute inset-0 h-full w-full object-cover opacity-72 will-change-transform"
+        className="animate-kenburns absolute inset-0 h-full w-full object-cover opacity-65 will-change-transform"
       />
 
-      {/* Multi-layer cinematic scrims for strong legibility */}
-      <div className="absolute inset-0 bg-gradient-to-r from-[#090d0c]/92 via-[#0c1210]/68 to-[#0a0f0e]/52" />
-      <div className="absolute inset-0 bg-gradient-to-t from-[#090d0c] via-transparent to-[#090d0c]/45" />
-
-      {/* Subtle drifting shoreline mist */}
-      <div
-        aria-hidden="true"
-        className="animate-fog pointer-events-none absolute -bottom-12 left-0 right-0 h-44 bg-gradient-to-t from-[#d6c9b0]/10 via-[#8ca39c]/6 to-transparent will-change-transform"
-      />
+      {/* Multi-layer cinematic scrims */}
+      <div className="absolute inset-0 bg-gradient-to-r from-[#090d0c]/94 via-[#0c1210]/78 to-[#0a0f0e]/74" />
+      <div className="absolute inset-0 bg-gradient-to-t from-[#090d0c] via-transparent to-[#090d0c]/55" />
 
       {/* Rising campfire embers */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -99,15 +76,15 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenS
         ))}
       </div>
 
-      {/* Main horizontal editorial layout */}
-      <div className="pt-safe pb-safe relative z-10 flex h-full w-full flex-col justify-between px-6 py-5 sm:px-10 sm:py-6 lg:px-14 lg:py-9">
+      {/* Main layout */}
+      <div className="pt-safe pb-safe relative z-10 flex h-full w-full flex-col justify-between px-5 py-4 sm:px-9 sm:py-5 lg:px-14 lg:py-8">
         {/* Quiet top bar */}
         <div className="flex items-center justify-between gap-4 text-[11px] font-mono text-[#cfc4ae]/80">
-          <span className="whitespace-nowrap">Supervivencia · Mundo ampliado</span>
+          <span className="whitespace-nowrap">Supervivencia 3D · 4 mapas gigantes · Aldeas habitadas</span>
           <button
             type="button"
             onClick={onOpenSettings}
-            className="flex items-center gap-1.5 rounded-lg border border-[#e8dfce]/20 bg-[#0e1211]/75 px-3 py-1.5 text-xs font-sans font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#e8dfce]/20 bg-[#0e1211]/85 px-3 py-1.5 text-xs font-sans font-medium text-[#f2e8d6] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
           >
             <Settings className="h-3.5 w-3.5 text-[#d98a36]" />
             Configuración
@@ -115,10 +92,10 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenS
         </div>
 
         {/* Center 2-column split */}
-        <div className="my-auto grid grid-cols-1 items-center gap-6 py-2 md:grid-cols-[1.15fr_0.95fr] lg:gap-12">
+        <div className="my-auto grid min-h-0 flex-1 grid-cols-1 items-center gap-5 py-3 md:grid-cols-[0.95fr_1.05fr] lg:gap-10">
           {/* Left hero anchor */}
           <div className="flex flex-col items-start text-left">
-            <div className="mb-3 flex items-center gap-3">
+            <div className="mb-2.5 flex items-center gap-3">
               <img
                 src={apkIconImg}
                 alt="Emblema de Isla Cuervo"
@@ -128,83 +105,164 @@ export function TitleScreen({ hasSave, savedDay, onStartNew, onContinue, onOpenS
               <div className="h-px w-14 bg-gradient-to-r from-[#d98a36]/80 to-transparent" />
             </div>
 
-            <h1 className="font-display text-4xl leading-[1.02] font-semibold tracking-tight text-[#f6efe2] text-balance sm:text-5xl lg:text-6xl xl:text-7xl">
+            <h1 className="font-display text-4xl leading-[1.02] font-semibold tracking-tight text-[#f6efe2] text-balance sm:text-5xl lg:text-6xl">
               Isla Cuervo
             </h1>
 
-            <p className="mt-2.5 max-w-lg text-xs leading-relaxed text-[#d9cfbb]/92 sm:mt-3 sm:text-sm lg:text-[15px]">
-              Explora selvas, volcanes, ruinas y manglares. Construye casas, recluta aldeanos, mejora tu equipo y mochila, guarda botín en cofres y completa misiones.
+            <p className="mt-2 max-w-md text-xs leading-relaxed text-[#d9cfbb]/92 sm:text-sm">
+              Vive la isla desde la perspectiva de tu personaje en 1ª persona. Elige un mapa enorme con casas ya construidas y aldeanos vivos, y guarda todas tus partidas.
             </p>
 
             {/* Primary CTA group */}
-            <div className="mt-4 flex w-full max-w-md flex-col gap-2.5 sm:mt-6 sm:flex-row sm:gap-3">
+            <div className="mt-4 flex w-full max-w-md flex-col gap-2.5 sm:mt-5 sm:flex-row sm:gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => onStartNew(selectedMap)}
+                className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] shadow-lg transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
+              >
+                <Anchor className="h-4 w-4 shrink-0" />
+                Jugar en {chosenMap.name}
+              </button>
               {hasSave && (
                 <button
                   type="button"
-                  autoFocus
-                  onClick={onContinue}
-                  className="flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#d98a36] px-5 py-2.5 text-sm font-semibold text-[#121614] shadow-lg transition hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
+                  onClick={() => onContinue(savedSlots[0]?.id)}
+                  className="flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#e8dfce]/30 bg-[#131917]/90 px-4 py-2.5 text-sm font-semibold text-[#f4ecdc] transition hover:border-[#d98a36]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98]"
                 >
-                  <Compass className="h-4 w-4 shrink-0" />
+                  <Compass className="h-4 w-4 shrink-0 text-[#d98a36]" />
                   Continuar (Día {savedDay ?? 1})
                 </button>
               )}
-              <button
-                type="button"
-                autoFocus={!hasSave}
-                onClick={onStartNew}
-                className={`flex min-h-[46px] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] active:scale-[0.98] ${
-                  hasSave
-                    ? 'border border-[#e8dfce]/30 bg-[#131917]/88 text-[#f4ecdc] hover:border-[#d98a36]/75'
-                    : 'bg-[#d98a36] text-[#121614] shadow-lg hover:bg-[#e59a47]'
-                }`}
-              >
-                <Anchor className="h-4 w-4 shrink-0" />
-                {hasSave ? 'Nueva partida' : 'Comenzar'}
-              </button>
             </div>
           </div>
 
-          {/* Right: 3 Escape Route Illustrated Cards */}
-          <div className="hidden flex-col gap-2.5 md:flex lg:gap-3">
-            <div className="font-mono text-[11px] text-[#cfc4ae]/80">
-              Tres rutas abiertas para escapar
-            </div>
-            {ROUTE_PREVIEWS.map((route) => (
-              <div
-                key={route.id}
-                className="group relative flex h-[74px] items-center gap-3.5 overflow-hidden rounded-lg border border-[#e8dfce]/16 bg-[#101514]/88 lg:h-[86px]"
+          {/* Right: Map selector & Multi-slot saved games */}
+          <div className="flex max-h-[62vh] min-h-0 flex-col overflow-hidden rounded-xl border border-[#e8dfce]/16 bg-[#101514]/92 shadow-2xl">
+            <div className="flex items-center gap-1 border-b border-[#e8dfce]/12 p-2">
+              <button
+                type="button"
+                onClick={() => setRightTab('maps')}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] ${
+                  rightTab === 'maps' ? 'bg-[#d98a36] text-[#121614]' : 'text-[#cfc4ae] hover:bg-[#1a2220]'
+                }`}
               >
-                <div className="relative h-full w-24 shrink-0 overflow-hidden bg-[#1a2220] lg:w-32">
-                  <img
-                    src={route.img}
-                    alt={route.alt}
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-r from-transparent to-[#101514]/85" />
+                <MapPin className="h-3.5 w-3.5" />
+                Mapas ({MAP_CATALOG.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRightTab('saves')}
+                className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] ${
+                  rightTab === 'saves' ? 'bg-[#d98a36] text-[#121614]' : 'text-[#cfc4ae] hover:bg-[#1a2220]'
+                }`}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Partidas guardadas ({savedSlots.length})
+              </button>
+            </div>
+
+            <div className="journal-scroll flex-1 overflow-y-auto p-3">
+              {rightTab === 'maps' ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {MAP_CATALOG.map((map) => {
+                    const active = map.id === selectedMap;
+                    return (
+                      <button
+                        key={map.id}
+                        type="button"
+                        onClick={() => setSelectedMap(map.id)}
+                        className={`flex flex-col items-start rounded-lg border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0] ${
+                          active
+                            ? 'border-[#d98a36] bg-[#221b12]'
+                            : 'border-[#e8dfce]/12 bg-[#0d1110] hover:border-[#e8dfce]/35'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="font-display text-sm font-semibold text-[#f4ecdc]">
+                            {map.name}
+                          </span>
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: map.accentHex }}
+                          />
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-[#cfc4ae]/85">
+                          {map.difficulty} · {map.villages.length} aldeas
+                        </div>
+                        <p className="mt-1.5 text-[11px] leading-snug text-[#b8ae9a]">
+                          {map.description}
+                        </p>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="min-w-0 flex-1 pr-4">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold lg:text-sm">
-                    {route.icon}
-                    <span className={route.color}>{route.title}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-[11px] text-[#cfc4ae]/85 lg:text-xs">
-                    {route.zone} · {route.desc}
-                  </div>
+              ) : savedSlots.length === 0 ? (
+                <div className="flex h-36 flex-col items-center justify-center gap-2 text-center text-xs text-[#9e9482]">
+                  <Compass className="h-6 w-6 opacity-60" />
+                  <span>Aún no tienes partidas guardadas.</span>
+                  <span>Elige un mapa para empezar tu aventura.</span>
                 </div>
-              </div>
-            ))}
+              ) : (
+                <div className="space-y-2">
+                  {savedSlots.map((slot) => (
+                    <div
+                      key={slot.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[#e8dfce]/12 bg-[#0d1110] px-3 py-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-display text-sm font-semibold text-[#f4ecdc]">
+                          {slot.mapName}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[10px] text-[#cfc4ae]/85 tabular-nums">
+                          <span>Día {slot.day} · {slot.clock}</span>
+                          <span>·</span>
+                          <span>{slot.zone}</span>
+                          <span>·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Home className="h-3 w-3 text-[#d98a36]" />
+                            {slot.houseCount}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="h-3 w-3 text-[#8fd19e]" />
+                            {slot.villagerCount}
+                          </span>
+                          <span className="text-[#8d8474]">· {formatRelativeDate(slot.updatedAt)}</span>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onContinue(slot.id)}
+                          className="flex h-9 items-center gap-1.5 rounded-lg bg-[#d98a36] px-3 text-xs font-semibold text-[#121614] hover:bg-[#e59a47] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Cargar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteSave(slot.id)}
+                          aria-label={`Eliminar partida ${slot.mapName}`}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#e8dfce]/16 bg-[#171c1a] text-[#cfc4ae] hover:border-[#c4493b]/70 hover:text-[#f08b7d] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Bottom strip */}
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-[#e8dfce]/12 pt-3 font-mono text-[10px] text-[#cfc4ae]/78 sm:text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-[#e8dfce]/12 pt-2.5 font-mono text-[10px] text-[#cfc4ae]/78 sm:text-[11px]">
           <span className="whitespace-nowrap">
-            Casas · Aldeanos · Cofres · Armaduras · Arco · Misiones · Modo TV
+            1ª Persona · 3ª Persona · Cenital · Casas hechas · Aldeanos vivos · Guardado múltiple
           </span>
           <span className="whitespace-nowrap">
-            PC · Móvil horizontal · Android TV con mando
+            PC (WASD + ratón) · Móvil (arrastrar derecha) · TV con mando
           </span>
         </div>
       </div>
@@ -283,7 +341,7 @@ export function EndScreen({ snap, onRespawn, onRestart }: EndScreenProps) {
             }`}
           >
             <RotateCcw className="h-4 w-4" />
-            {escaped ? 'Volver a jugar' : 'Reiniciar isla desde cero'}
+            {escaped ? 'Volver a jugar' : 'Nueva partida'}
           </button>
         </div>
       </div>

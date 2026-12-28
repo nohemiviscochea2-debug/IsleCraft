@@ -7,6 +7,7 @@ import {
   Award,
   Axe,
   Crosshair,
+  Eye,
   Flame,
   Hammer,
   Hand,
@@ -44,6 +45,7 @@ interface HudOverlayProps {
   onPause: () => void;
   onDismantle: () => void;
   onStandUp: () => void;
+  onCycleCamera: () => void;
 }
 
 function VitalMini({ label, val, color }: { label: string; val: number; color: string }) {
@@ -79,6 +81,7 @@ export function HudOverlay({
   onPause,
   onDismantle,
   onStandUp,
+  onCycleCamera,
 }: HudOverlayProps) {
   const stickRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
@@ -202,8 +205,24 @@ export function HudOverlay({
           </div>
         </div>
 
-        {/* Right: Quick icons */}
+        {/* Right: POV switch & Quick icons */}
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onCycleCamera}
+            aria-label="Cambiar cámara"
+            title="Cambiar vista (F)"
+            className="flex h-9 items-center gap-1.5 rounded-lg border border-[#e8dfce]/15 bg-[#0e1211]/88 px-2.5 text-[11px] font-semibold text-[#f4ecdc] hover:border-[#d98a36]/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f5cfa0]"
+          >
+            <Eye className="h-3.5 w-3.5 text-[#d98a36]" />
+            <span className="hidden sm:inline">
+              {snap.settings.cameraMode === 'first_person'
+                ? '1ª Persona'
+                : snap.settings.cameraMode === 'third_person'
+                  ? '3ª Persona'
+                  : 'Cenital'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -230,6 +249,16 @@ export function HudOverlay({
           </button>
         </div>
       </header>
+
+      {/* Subtle center reticle in first-person character perspective */}
+      {snap.status === 'playing' && snap.settings.cameraMode === 'first_person' && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        >
+          <div className="h-1.5 w-1.5 rounded-full border border-[#121614]/80 bg-[#f4ecdc]/85" />
+        </div>
+      )}
 
       {/* Left status strip: escape routes + death bag alert */}
       <div className="hidden flex-col items-start gap-1.5 px-4 sm:flex">

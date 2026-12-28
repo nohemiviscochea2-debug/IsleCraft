@@ -136,6 +136,10 @@ export class RealisticRenderer {
     }
   }
 
+  public setTerrainAssets(assets: TerrainAssets) {
+    this.assets = assets;
+  }
+
   private ensureVignette(w: number, h: number) {
     if (this.vigW === w && this.vigH === h) return;
     this.vigW = w;
@@ -1457,25 +1461,69 @@ export class RealisticRenderer {
     shadows: boolean,
   ) {
     const moving = Math.hypot(v.vx, v.vy) > 4;
-    const bob = moving ? Math.abs(Math.sin(v.walkCycle)) * 3 : Math.sin(elapsed * 2 + v.x) * 0.6;
-    this.castShadow(ctx, v.x, v.y + 9, 14, 7, sxSun, sySun, shadows, 0.32);
+    const bob = moving ? Math.abs(Math.sin(v.walkCycle)) * 3.4 : Math.sin(elapsed * 2.2 + v.x) * 0.7;
+    const legSw = moving ? Math.sin(v.walkCycle) * 4.5 : 0;
+    const armSw = moving ? Math.sin(v.walkCycle) * 4 : Math.sin(elapsed * 2.5 + v.y) * 0.8;
+    const blink = (elapsed + v.x * 0.01) % 4.6 > 4.44;
+    this.castShadow(ctx, v.x, v.y + 9, 15, 7.5, sxSun, sySun, shadows, 0.34);
 
     ctx.save();
     ctx.translate(v.x, v.y - bob);
 
-    // Legs
+    // Animated legs & boots
     ctx.fillStyle = '#2d332f';
-    ctx.fillRect(-5, 3, 4, 8);
-    ctx.fillRect(1, 3, 4, 8);
+    ctx.fillRect(-5, 3, 4.2, 6 + legSw * 0.35);
+    ctx.fillRect(1, 3, 4.2, 6 - legSw * 0.35);
+    ctx.fillStyle = '#3d281a';
+    ctx.fillRect(-5.2, 7.5 + legSw * 0.4, 4.8, 3.8);
+    ctx.fillRect(0.8, 7.5 - legSw * 0.4, 4.8, 3.8);
 
-    // Role tunic
+    // Swinging arms
+    ctx.fillStyle = v.colorCoat;
+    ctx.beginPath();
+    ctx.roundRect(-13.5, -11 + armSw * 0.45, 4.5, 10, 2.2);
+    ctx.roundRect(9, -11 - armSw * 0.45, 4.5, 10, 2.2);
+    ctx.fill();
+
+    // Role prop
+    if (v.role === 'cazador') {
+      ctx.strokeStyle = '#6c492a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(12, -2 - armSw * 0.4);
+      ctx.lineTo(15, -24 - armSw * 0.4);
+      ctx.stroke();
+      ctx.fillStyle = '#b9c4c9';
+      ctx.beginPath();
+      ctx.moveTo(15, -28 - armSw * 0.4);
+      ctx.lineTo(12.5, -22 - armSw * 0.4);
+      ctx.lineTo(17.5, -22 - armSw * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    } else if (v.role === 'recolector') {
+      ctx.fillStyle = '#b58d52';
+      ctx.beginPath();
+      ctx.roundRect(-16, -5 + armSw * 0.35, 7, 6.5, 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#e8e0d2';
+      ctx.fillRect(-15, -4 + armSw * 0.3, 6.5, 5.5);
+      ctx.fillStyle = '#c4493b';
+      ctx.fillRect(-12.5, -3 + armSw * 0.3, 1.5, 3.5);
+    }
+
+    // Role tunic with belt
     ctx.fillStyle = v.colorCoat;
     ctx.beginPath();
     ctx.roundRect(-10, -13, 20, 19, 5);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(18, 20, 18, 0.5)';
+    ctx.strokeStyle = 'rgba(18, 20, 18, 0.55)';
     ctx.lineWidth = 1.4;
     ctx.stroke();
+    ctx.fillStyle = '#3d2817';
+    ctx.fillRect(-9.5, 1.5, 19, 3);
+    ctx.fillStyle = '#e0bc72';
+    ctx.fillRect(-2, 1.5, 4, 3);
 
     // Head
     ctx.fillStyle = v.skinTone;
@@ -1483,17 +1531,28 @@ export class RealisticRenderer {
     ctx.arc(0, -21, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    // Eyes
-    ctx.fillStyle = '#241a12';
-    ctx.beginPath();
-    ctx.arc(-3, -21, 1.3, 0, Math.PI * 2);
-    ctx.arc(3, -21, 1.3, 0, Math.PI * 2);
-    ctx.fill();
+    // Eyes with gentle blink
+    if (!blink) {
+      ctx.fillStyle = '#241a12';
+      ctx.beginPath();
+      ctx.arc(-3, -21, 1.35, 0, Math.PI * 2);
+      ctx.arc(3, -21, 1.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = '#241a12';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-4.5, -21);
+      ctx.lineTo(-1.5, -21);
+      ctx.moveTo(1.5, -21);
+      ctx.lineTo(4.5, -21);
+      ctx.stroke();
+    }
 
     // Role hat/hood accent
     if (v.role === 'cazador') {
       ctx.fillStyle = '#8c2d23';
-      ctx.fillRect(-9, -28, 18, 4);
+      ctx.fillRect(-9, -28, 18, 4.5);
     } else if (v.role === 'medico') {
       ctx.fillStyle = '#f2ede2';
       ctx.fillRect(-7, -30, 14, 6);
@@ -1503,7 +1562,11 @@ export class RealisticRenderer {
     } else {
       ctx.fillStyle = '#b89454';
       ctx.beginPath();
-      ctx.ellipse(0, -27, 11, 3.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -27, 11, 3.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#9c783d';
+      ctx.beginPath();
+      ctx.arc(0, -27.5, 6.2, Math.PI, 0);
       ctx.fill();
     }
 
@@ -2121,6 +2184,20 @@ export class RealisticRenderer {
     ctx.fill();
     ctx.strokeStyle = s.armorTier === 3 ? '#dcebf5' : '#243028';
     ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Reinforced shoulder pauldrons & chest trim for upgraded armor feel
+    ctx.fillStyle = s.armorTier >= 3 ? '#a6b8c4' : s.armorTier >= 2 ? '#c4b392' : '#734f30';
+    ctx.beginPath();
+    ctx.roundRect(-15.5, -15 + breath * 0.25, 7, 6.5, 3);
+    ctx.roundRect(8.5, -15 + breath * 0.25, 7, 6.5, 3);
+    ctx.fill();
+    // Diagonal scarf chest strap
+    ctx.strokeStyle = '#cf5638';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-8, -13);
+    ctx.lineTo(8, 1);
     ctx.stroke();
 
     // Belt

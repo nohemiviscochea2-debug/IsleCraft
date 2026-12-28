@@ -4,6 +4,7 @@ import {
   CAMP_Y,
   WORLD_H,
   WORLD_W,
+  getActiveMap,
   islandElevation,
   zoneAt,
 } from './worldGen.ts';
@@ -162,10 +163,12 @@ function makeOceanTile(): HTMLCanvasElement {
 }
 
 export function bakeRealisticTerrain(): TerrainAssets {
-  // scale = 4 gives 1600x1200 baked island for the huge 6400x4800 world — ultra-fast boot on TV!
-  const scale = 4;
-  const tw = WORLD_W / scale;
-  const th = WORLD_H / scale;
+  const m = getActiveMap();
+  const pal = m.palette;
+  // scale = 6 gives 1600x1200 baked island for the huge 9600x7200 world — ultra-fast boot on TV!
+  const scale = 6;
+  const tw = Math.floor(WORLD_W / scale);
+  const th = Math.floor(WORLD_H / scale);
   const canvas = document.createElement('canvas');
   canvas.width = tw;
   canvas.height = th;
@@ -195,41 +198,41 @@ export function bakeRealisticTerrain(): TerrainAssets {
   const img = ctx.createImageData(tw, th);
   const data = img.data;
 
-  // Rich tropical palette
-  const abyssSea: [number, number, number] = [9, 28, 39];
-  const deepSea: [number, number, number] = [14, 52, 68];
-  const midSea: [number, number, number] = [20, 88, 102];
-  const reefSea: [number, number, number] = [40, 134, 132];
-  const shallowFoam: [number, number, number] = [108, 178, 170];
+  // Map-specific tropical/volcanic/coral/swamp palette
+  const abyssSea = pal.abyssSea;
+  const deepSea = pal.deepSea;
+  const midSea = pal.midSea;
+  const reefSea = pal.reefSea;
+  const shallowFoam = pal.shallowFoam;
 
-  const wetSand: [number, number, number] = [126, 110, 80];
-  const drySand: [number, number, number] = [194, 170, 122];
-  const duneSand: [number, number, number] = [210, 188, 140];
+  const wetSand = pal.wetSand;
+  const drySand = pal.drySand;
+  const duneSand = pal.duneSand;
 
-  const campEarth: [number, number, number] = [110, 96, 68];
-  const campMoss: [number, number, number] = [74, 96, 56];
+  const campEarth = pal.campEarth;
+  const campMoss = pal.campMoss;
 
-  const jungleDark: [number, number, number] = [32, 62, 34];
-  const jungleMid: [number, number, number] = [54, 92, 46];
-  const jungleBright: [number, number, number] = [80, 116, 56];
+  const jungleDark = pal.jungleDark;
+  const jungleMid = pal.jungleMid;
+  const jungleBright = pal.jungleBright;
 
-  const cliffDark: [number, number, number] = [62, 67, 68];
-  const cliffMid: [number, number, number] = [98, 102, 98];
-  const cliffMoss: [number, number, number] = [74, 92, 64];
+  const cliffDark = pal.cliffDark;
+  const cliffMid = pal.cliffMid;
+  const cliffMoss = pal.cliffMoss;
 
-  const caveDark: [number, number, number] = [42, 46, 52];
-  const caveStone: [number, number, number] = [70, 76, 80];
+  const caveDark = pal.caveDark;
+  const caveStone = pal.caveStone;
 
-  const volcanoDark: [number, number, number] = [36, 30, 30];
-  const volcanoAsh: [number, number, number] = [66, 56, 52];
-  const volcanoMagma: [number, number, number] = [178, 68, 32];
+  const volcanoDark = pal.volcanoDark;
+  const volcanoAsh = pal.volcanoAsh;
+  const volcanoMagma = pal.volcanoMagma;
 
-  const ruinStone: [number, number, number] = [126, 124, 108];
-  const ruinMoss: [number, number, number] = [76, 98, 66];
+  const ruinStone = pal.ruinStone;
+  const ruinMoss = pal.ruinMoss;
 
-  const mangroveWater: [number, number, number] = [34, 58, 46];
-  const mangroveMud: [number, number, number] = [62, 70, 48];
-  const mangroveMoss: [number, number, number] = [52, 82, 46];
+  const mangroveWater = pal.mangroveWater;
+  const mangroveMud = pal.mangroveMud;
+  const mangroveMoss = pal.mangroveMoss;
 
   const lx = -0.68;
   const ly = -0.62;
@@ -307,25 +310,25 @@ export function bakeRealisticTerrain(): TerrainAssets {
           const tileY = Math.abs(((wy % 64) / 64) - 0.5);
           const mortar = tileX > 0.44 || tileY > 0.44;
           let rCol = mixRGB(ruinMoss, ruinStone, mortar ? 0.22 : 0.62 + micro * 0.3);
-          rCol = mixRGB(rCol, jngCol, clamp((Math.hypot(wx - 1820, wy - 2380) - 240) / 180, 0, 1));
+          rCol = mixRGB(rCol, jngCol, clamp((Math.hypot(wx - m.ruinsCenter[0], wy - m.ruinsCenter[1]) - m.ruinsCenter[2] * 0.55) / (m.ruinsCenter[2] * 0.45), 0, 1));
           rgb = rCol;
         } else if (zone === 'Acantilado') {
           const strata = Math.abs(Math.sin(elev * 44 + micro * 2.8));
           let clfCol = mixRGB(cliffDark, cliffMid, strata * 0.72 + micro * 0.28);
           if (grain > 0.62) clfCol = mixRGB(clfCol, cliffMoss, (grain - 0.62) * 1.8);
-          const yBlend = clamp((1950 - wy) / 380, 0, 1);
+          const yBlend = clamp((m.worldH * 0.41 - wy) / 520, 0, 1);
           rgb = mixRGB(jngCol, clfCol, smooth(yBlend * 0.85 + 0.15));
         } else if (zone === 'Cueva') {
           let cavCol = mixRGB(caveDark, caveStone, micro * 0.7 + grain * 0.3);
           const vein = Math.abs(Math.sin(wx * 0.025 + wy * 0.018 + micro * 5));
           if (vein > 0.95) cavCol = mixRGB(cavCol, [104, 148, 178], 0.48);
-          const yBlend = clamp((1950 - wy) / 380, 0, 1);
+          const yBlend = clamp((m.worldH * 0.41 - wy) / 520, 0, 1);
           rgb = mixRGB(jngCol, cavCol, smooth(yBlend * 0.86 + 0.14));
         } else if (zone === 'Manglar') {
           const puddle = micro < 0.43
             ? mixRGB(mangroveWater, [50, 86, 70], micro / 0.43)
             : mixRGB(mangroveMud, mangroveMoss, grain);
-          const xBlend = clamp((wx - 3600) / 420, 0, 1);
+          const xBlend = clamp((wx - (m.mangroveMinX - 180)) / 520, 0, 1);
           rgb = mixRGB(jngCol, puddle, smooth(xBlend));
         } else if (zone === 'Playa') {
           const beachMix = clamp((elev - 0.24) / 0.12, 0, 1);
@@ -354,14 +357,15 @@ export function bakeRealisticTerrain(): TerrainAssets {
   ctx.lineJoin = 'round';
 
   const trails: [number, number][][] = [
-    [[CAMP_X, CAMP_Y], [2820, 3520], [2620, 3780]], // Balsa
-    [[CAMP_X, CAMP_Y], [2720, 2660], [2380, 2020], [2040, 1280]], // Baliza
-    [[2720, 2660], [2920, 1980], [3020, 1120]], // Radio
-    [[2920, 1980], [3580, 1660], [3960, 1480]], // Cueva spring
-    [[3960, 1480], [4280, 1300]], // Volcán
-    [[CAMP_X, CAMP_Y], [3540, 3040], [4320, 2940]], // Manglar
-    [[CAMP_X, CAMP_Y], [2360, 2720], [1820, 2380]], // Ruinas
+    [[CAMP_X, CAMP_Y], m.escapeCoords.balsa], // Balsa
+    [[CAMP_X, CAMP_Y], m.escapeCoords.baliza], // Baliza
+    [[CAMP_X, CAMP_Y], m.escapeCoords.radio], // Radio
+    [[CAMP_X, CAMP_Y], [m.ruinsCenter[0], m.ruinsCenter[1]]], // Ruinas
+    [[CAMP_X, CAMP_Y], [m.volcanoCenter[0], m.volcanoCenter[1]]], // Volcán
   ];
+  if (m.villages.length > 1) {
+    trails.push([[m.villages[0].x, m.villages[0].y], [m.villages[1].x, m.villages[1].y]]);
+  }
 
   ctx.strokeStyle = 'rgba(54, 48, 34, 0.28)';
   ctx.lineWidth = 68;

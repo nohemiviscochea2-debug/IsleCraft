@@ -56,9 +56,6 @@ export function isRustActive(): boolean {
 }
 
 export function rustIslandElevation(x: number, y: number): number {
-  if (wasmExports) {
-    return wasmExports.island_elevation(x, y);
-  }
   return tsIslandElevation(x, y);
 }
 
@@ -70,16 +67,9 @@ export function rustFastHypot(dx: number, dy: number): number {
 }
 
 /**
- * Calcula una fila completa de elevaciones (usa el lote Rust cuando está disponible).
+ * Calcula una fila completa de elevaciones para el mapa activo.
  */
 export function rustBakeElevationRow(x0: number, y: number, stepX: number, count: number, out: Float32Array): void {
-  if (wasmExports && count <= wasmExports.get_scratch_len()) {
-    const n = wasmExports.bake_elevation_row(x0, y, stepX, count);
-    const ptr = wasmExports.get_scratch_f32_ptr();
-    const view = new Float32Array(wasmExports.memory.buffer, ptr, n);
-    out.set(view.subarray(0, Math.min(n, out.length)));
-    return;
-  }
   const n = Math.min(count, out.length);
   for (let i = 0; i < n; i++) {
     out[i] = tsIslandElevation(x0 + i * stepX, y);

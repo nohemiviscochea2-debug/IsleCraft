@@ -1,3 +1,14 @@
+import { FirstPersonRenderer } from './firstPersonRenderer.ts';
+import { getMapById, type MapId } from './maps.ts';
+import {
+  createSaveSlotId,
+  deleteSaveSlot,
+  listSaveSlots,
+  migrateLegacySaveIfNeeded,
+  readSaveSlotData,
+  writeSaveSlotData,
+  type SaveSlotMeta,
+} from './saves.ts';
 import {
   ARMOR_REDUCTION,
   BACKPACK_MAX_WEIGHT,
@@ -12,6 +23,7 @@ import { RealisticRenderer } from './renderer.ts';
 import {
   loadSettings,
   saveSettings,
+  type CameraMode,
   type GameSettings,
 } from './settings.ts';
 import { PlayableAudio } from './sound.ts';
@@ -56,7 +68,9 @@ import {
   WORLD_H,
   WORLD_W,
   generateInitialWorld,
+  getActiveMap,
   isWalkable,
+  setActiveMap,
   zoneAt,
 } from './worldGen.ts';
 
@@ -72,6 +86,8 @@ const VILLAGER_ROLE_COATS: Record<VillagerRole, string> = {
 };
 
 interface SavedState {
+  mapId?: MapId;
+  saveId?: string;
   day: number;
   minutes: number;
   weather: WeatherType;
@@ -160,10 +176,20 @@ function defaultGearLevels(): Record<UpgradeTrackId, number> {
 export class IslaCuervoGame {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
+  private canvas3d: HTMLCanvasElement | null = null;
+  private fpRenderer: FirstPersonRenderer | null = null;
   private onSnapshot: (snap: GameSnapshot) => void;
   private audio = new PlayableAudio();
   private settings: GameSettings;
   private renderer: RealisticRenderer;
+  private activeMapId: MapId = 'isla_cuervo';
+  private activeSaveId: string | null = null;
+  private savedSlots: SaveSlotMeta[] = [];
+  private camPitch = -0.06;
+  private lookDragging = false;
+  private lookDragMoved = 0;
+  private lookLastX = 0;
+  private lookLastY = 0;
 
   private rafId: number | null = null;
   private lastFrame = 0;
@@ -296,8 +322,9 @@ export class IslaCuervoGame {
   private footprintAccum = 0;
   private gamepadButtonsPrev: boolean[] = [];
 
-  constructor(canvas: HTMLCanvasElement, onSnapshot: (snap: GameSnapshot) => void) {
+  constructor(canvas: HTMLCanvasElement, onSnapshot: (snap: GameSnapshot) => void, canvas3d?: HTMLCanvasElement | null) {
     this.canvas = canvas;
+    this.canvas3d = canvas3d ?? null;
     // alpha: false dramatically improves compositor throughput on Smart TVs / Android TV
     const context = canvas.getContext('2d', { alpha: false });
     if (!context) throw new Error('Canvas 2D no disponible');
@@ -307,8 +334,16 @@ export class IslaCuervoGame {
     this.settings = loadSettings();
     this.audio.setVolumes(this.settings.masterVolume, this.settings.sfxVolume, this.settings.ambienceVolume);
 
+    setActiveMap(this.activeMapId);
     const terrainAssets = bakeRealisticTerrain();
     this.renderer = new RealisticRenderer(terrainAssets);
+    if (this.canvas3d) {
+      try {
+        this.fpRenderer = new FirstPersonRenderer(this.canvas3d);
+      } catch {
+        this.fpRenderer = null;
+      }
+    }
     rustWarmup();
 
     for (let i = 0; i < 95; i++) {
@@ -320,8 +355,9 @@ export class IslaCuervoGame {
       });
     }
 
+    this.savedSlots = migrateLegacySaveIfNeeded();
     this.checkSaveMeta();
-    this.initFreshWorldState();
+    this.initFreshWorldState(this.activeMapId);
     this.bindEvents();
     this.handleResize();
     this.emitSnapshot();
@@ -332,11 +368,38 @@ export class IslaCuervoGame {
     this.rafId = requestAnimationFrame(this.loop);
   }
 
+  public attach3DCanvas(canvas3d: HTMLCanvasElement | null) {
+    if (this.canvas3d === canvas3d) return;
+    if (this.canvas3d) {
+      this.canvas3d.removeEventListener('pointerdown', this.onCanvasPointerDown);
+    }
+    if (this.fpRenderer) {
+      this.fpRenderer.dispose();
+      this.fpRenderer = null;
+    }
+    this.canvas3d = canvas3d;
+    if (this.canvas3d) {
+      this.canvas3d.addEventListener('pointerdown', this.onCanvasPointerDown);
+      try {
+        this.fpRenderer = new FirstPersonRenderer(this.canvas3d);
+        this.fpRenderer.setSize(this.viewW, this.viewH, this.settings.quality);
+      } catch {
+        this.fpRenderer = null;
+      }
+    }
+  }
+
   private nextId(prefix: string): string {
     return `${prefix}_${Date.now().toString(36)}_${this.idCounter++}`;
   }
 
   private checkSaveMeta() {
+    this.savedSlots = listSaveSlots();
+    if (this.savedSlots.length > 0) {
+      this.hasSave = true;
+      this.savedDay = this.savedSlots[0].day;
+      return;
+    }
     try {
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (raw) {
@@ -419,16 +482,25 @@ export class IslaCuervoGame {
     ];
   }
 
-  private initFreshWorldState() {
-    const initial = generateInitialWorld();
+  private initFreshWorldState(mapId?: MapId) {
+    const chosenId = mapId ?? this.activeMapId;
+    this.activeMapId = chosenId;
+    const mapChanged = getActiveMap().id !== chosenId;
+    const initial = generateInitialWorld(chosenId);
+    if (mapChanged) {
+      this.renderer.setTerrainAssets(bakeRealisticTerrain());
+      this.fpRenderer?.rebuildTerrain();
+    }
+
     this.resources = initial.resources;
     this.creatures = initial.creatures;
     this.escapeSites = initial.escapeSites;
     this.groundDrops = initial.groundDrops;
-    this.villagers = this.createInitialVillagers();
+    // Load pre-built inhabited villages and living villagers!
+    this.structures = initial.structures.length > 0 ? initial.structures : [];
+    this.villagers = initial.villagers.length > 0 ? initial.villagers : this.createInitialVillagers();
     this.projectiles = [];
     this.deathBags = [];
-    this.structures = [];
     this.particles = [];
     this.vfxRings = [];
     this.smokeClouds = [];
@@ -454,7 +526,8 @@ export class IslaCuervoGame {
     this.py = SPAWN_Y;
     this.camX = SPAWN_X;
     this.camY = SPAWN_Y;
-    this.pFacing = -Math.PI / 2;
+    this.pFacing = -Math.PI / 2; // Look straight toward the pre-built village & campfire!
+    this.camPitch = -0.05;
     this.playerPosture = 'stand';
     this.seatedStructureId = null;
     this.eatTimer = 0;
@@ -486,10 +559,10 @@ export class IslaCuervoGame {
       resourcesGathered: 0,
       creaturesDefeated: 0,
       itemsCrafted: 0,
-      housesBuilt: 0,
-      chestsBuilt: 0,
+      housesBuilt: this.getHouseCount(),
+      chestsBuilt: this.structures.filter((s) => s.kind === 'chest').length,
       upgradesMade: 0,
-      villagersRecruited: 0,
+      villagersRecruited: this.villagers.filter((v) => v.rescued).length,
       fishCaught: 0,
       zonesVisited: 1,
       furnitureBuilt: 0,
@@ -500,17 +573,24 @@ export class IslaCuervoGame {
     this.escapedBy = undefined;
   }
 
-  public startNewGame() {
+  public startNewGame(mapId?: MapId) {
     this.audio.enableOnGesture();
     this.audio.playUiClick();
-    this.initFreshWorldState();
+    const chosenId = mapId ?? this.activeMapId;
+    this.activeSaveId = createSaveSlotId(chosenId);
+    this.initFreshWorldState(chosenId);
     this.status = 'playing';
-    this.showToast('Explora la isla, construye casas y reclama misiones');
+    this.showToast(`¡Bienvenido a ${getMapById(chosenId).name}! Explora la aldea frente a ti`);
     this.saveState();
     this.emitSnapshot();
   }
 
-  public continueGame() {
+  public continueGame(slotId?: string) {
+    const targetId = slotId ?? this.savedSlots[0]?.id;
+    if (targetId) {
+      this.loadSaveSlot(targetId);
+      return;
+    }
     try {
       const raw = window.localStorage.getItem(SAVE_KEY);
       if (!raw) {
@@ -518,68 +598,137 @@ export class IslaCuervoGame {
         return;
       }
       const s = JSON.parse(raw) as SavedState;
-      this.day = s.day;
-      this.minutes = s.minutes;
-      this.weather = s.weather;
-      this.tide = s.tide;
-      this.px = s.playerX;
-      this.py = s.playerY;
-      this.camX = s.playerX;
-      this.camY = s.playerY;
-      this.scarfTrail = Array.from({ length: 6 }, () => ({ x: this.px, y: this.py }));
-      this.health = s.health;
-      this.energy = s.energy;
-      this.hunger = s.hunger;
-      this.thirst = s.thirst;
-      this.sanity = s.sanity;
-      this.backpackLevel = typeof s.backpackLevel === 'number' ? s.backpackLevel : s.hasBackpack ? 1 : 0;
-      this.armorTier = s.armorTier ?? 0;
-      this.hasHelmet = Boolean(s.hasHelmet);
-      this.gearLevels = { ...defaultGearLevels(), ...(s.gearLevels ?? {}), mochila: this.backpackLevel };
-      this.equipped = s.equipped || 'mano';
-      this.injuries = s.injuries || [];
-      this.inventory = s.inventory || [];
-      this.structures = s.structures || [];
-      this.escapeSites = s.escapeSites || [];
-      this.resources = s.resources || [];
-      this.creatures = s.creatures || [];
-      this.groundDrops = s.groundDrops || [];
-      this.villagers = s.villagers && s.villagers.length > 0 ? s.villagers : this.createInitialVillagers();
-      this.deathBags = s.deathBags || [];
-      this.claimedMissions = s.claimedMissions || [];
-      this.visitedZones = s.visitedZones || [zoneAt(this.px, this.py)];
-      this.projectiles = [];
-      this.openChestId = null;
-
-      this.stats = {
-        resourcesGathered: s.stats?.resourcesGathered ?? 0,
-        creaturesDefeated: s.stats?.creaturesDefeated ?? 0,
-        itemsCrafted: s.stats?.itemsCrafted ?? 0,
-        housesBuilt: s.stats?.housesBuilt ?? this.getHouseCount(),
-        chestsBuilt: s.stats?.chestsBuilt ?? this.structures.filter((st) => st.kind === 'chest').length,
-        upgradesMade: s.stats?.upgradesMade ?? 0,
-        villagersRecruited: s.stats?.villagersRecruited ?? this.villagers.filter((v) => v.rescued).length,
-        fishCaught: s.stats?.fishCaught ?? 0,
-        zonesVisited: this.visitedZones.length,
-        furnitureBuilt: s.stats?.furnitureBuilt ?? 0,
-        elixirsUsed: s.stats?.elixirsUsed ?? 0,
-      };
-      this.vfxRings = [];
-      this.smokeClouds = [];
-      this.flares = [];
-      this.rainSplashes = [];
-      this.activeBuffs = [];
-      this.radioWreckGiven = s.radioWreckGiven || 0;
-      this.shipSalvageDay = s.shipSalvageDay || 0;
-      this.status = 'playing';
-      this.audio.enableOnGesture();
-      this.audio.playUiClick();
-      this.syncAmbienceNow();
-      this.showToast(`Día ${this.day} reanudado`);
-      this.emitSnapshot();
+      this.applyLoadedState(s, null);
     } catch {
       this.startNewGame();
     }
+  }
+
+  public loadSaveSlot(slotId: string) {
+    const s = readSaveSlotData<SavedState>(slotId);
+    if (!s) {
+      this.showToast('No se pudo cargar esa partida');
+      return;
+    }
+    this.applyLoadedState(s, slotId);
+  }
+
+  public deleteSaveSlotById(slotId: string) {
+    this.savedSlots = deleteSaveSlot(slotId);
+    if (this.activeSaveId === slotId) this.activeSaveId = null;
+    this.checkSaveMeta();
+    this.emitSnapshot();
+  }
+
+  public returnToTitle() {
+    if (this.status === 'playing' || this.status === 'paused') {
+      this.saveState();
+    }
+    try {
+      document.exitPointerLock?.();
+    } catch {
+      // ignore
+    }
+    this.status = 'title';
+    this.openChestId = null;
+    this.keys.clear();
+    this.checkSaveMeta();
+    this.emitSnapshot();
+  }
+
+  public cycleCameraMode() {
+    const order: CameraMode[] = ['first_person', 'third_person', 'overhead'];
+    const curIdx = order.indexOf(this.settings.cameraMode);
+    const next = order[(curIdx + 1) % order.length];
+    this.settings = { ...this.settings, cameraMode: next };
+    saveSettings(this.settings);
+    const labels: Record<CameraMode, string> = {
+      first_person: 'Vista: Primera persona',
+      third_person: 'Vista: Tercera persona',
+      overhead: 'Vista: Cenital',
+    };
+    this.showToast(labels[next]);
+    this.handleResize();
+    this.emitSnapshot();
+  }
+
+  public lookBy(dx: number, dy: number) {
+    if (this.settings.cameraMode === 'overhead' || this.status !== 'playing' || this.modalOpen) return;
+    const sens = 0.0042 * (this.settings.lookSensitivity || 1);
+    this.pFacing += dx * sens;
+    this.camPitch = Math.max(-0.62, Math.min(0.58, this.camPitch - dy * sens * 0.85));
+  }
+
+  private applyLoadedState(s: SavedState, slotId: string | null) {
+    const mapId: MapId = s.mapId ?? 'isla_cuervo';
+    this.activeMapId = mapId;
+    this.activeSaveId = slotId ?? s.saveId ?? createSaveSlotId(mapId);
+    const mapChanged = getActiveMap().id !== mapId;
+    setActiveMap(mapId);
+    if (mapChanged) {
+      this.renderer.setTerrainAssets(bakeRealisticTerrain());
+      this.fpRenderer?.rebuildTerrain();
+    }
+
+    this.day = s.day;
+    this.minutes = s.minutes;
+    this.weather = s.weather;
+    this.tide = s.tide;
+    this.px = s.playerX;
+    this.py = s.playerY;
+    this.camX = s.playerX;
+    this.camY = s.playerY;
+    this.scarfTrail = Array.from({ length: 6 }, () => ({ x: this.px, y: this.py }));
+    this.health = s.health;
+    this.energy = s.energy;
+    this.hunger = s.hunger;
+    this.thirst = s.thirst;
+    this.sanity = s.sanity;
+    this.backpackLevel = typeof s.backpackLevel === 'number' ? s.backpackLevel : s.hasBackpack ? 1 : 0;
+    this.armorTier = s.armorTier ?? 0;
+    this.hasHelmet = Boolean(s.hasHelmet);
+    this.gearLevels = { ...defaultGearLevels(), ...(s.gearLevels ?? {}), mochila: this.backpackLevel };
+    this.equipped = s.equipped || 'mano';
+    this.injuries = s.injuries || [];
+    this.inventory = s.inventory || [];
+    this.structures = s.structures || [];
+    this.escapeSites = s.escapeSites || [];
+    this.resources = s.resources || [];
+    this.creatures = s.creatures || [];
+    this.groundDrops = s.groundDrops || [];
+    this.villagers = s.villagers && s.villagers.length > 0 ? s.villagers : this.createInitialVillagers();
+    this.deathBags = s.deathBags || [];
+    this.claimedMissions = s.claimedMissions || [];
+    this.visitedZones = s.visitedZones || [zoneAt(this.px, this.py)];
+    this.projectiles = [];
+    this.openChestId = null;
+
+    this.stats = {
+      resourcesGathered: s.stats?.resourcesGathered ?? 0,
+      creaturesDefeated: s.stats?.creaturesDefeated ?? 0,
+      itemsCrafted: s.stats?.itemsCrafted ?? 0,
+      housesBuilt: s.stats?.housesBuilt ?? this.getHouseCount(),
+      chestsBuilt: s.stats?.chestsBuilt ?? this.structures.filter((st) => st.kind === 'chest').length,
+      upgradesMade: s.stats?.upgradesMade ?? 0,
+      villagersRecruited: s.stats?.villagersRecruited ?? this.villagers.filter((v) => v.rescued).length,
+      fishCaught: s.stats?.fishCaught ?? 0,
+      zonesVisited: this.visitedZones.length,
+      furnitureBuilt: s.stats?.furnitureBuilt ?? 0,
+      elixirsUsed: s.stats?.elixirsUsed ?? 0,
+    };
+    this.vfxRings = [];
+    this.smokeClouds = [];
+    this.flares = [];
+    this.rainSplashes = [];
+    this.activeBuffs = [];
+    this.radioWreckGiven = s.radioWreckGiven || 0;
+    this.shipSalvageDay = s.shipSalvageDay || 0;
+    this.status = 'playing';
+    this.audio.enableOnGesture();
+    this.audio.playUiClick();
+    this.syncAmbienceNow();
+    this.showToast(`${getMapById(mapId).name} · Día ${this.day} reanudado`);
+    this.emitSnapshot();
   }
 
   public applySettings(next: GameSettings) {
@@ -601,7 +750,12 @@ export class IslaCuervoGame {
   private saveState() {
     if (this.status !== 'playing' && this.status !== 'paused' && this.status !== 'dead') return;
     try {
+      if (!this.activeSaveId) {
+        this.activeSaveId = createSaveSlotId(this.activeMapId);
+      }
       const payload: SavedState = {
+        mapId: this.activeMapId,
+        saveId: this.activeSaveId,
         day: this.day,
         minutes: this.minutes,
         weather: this.weather,
@@ -634,22 +788,36 @@ export class IslaCuervoGame {
         radioWreckGiven: this.radioWreckGiven,
         shipSalvageDay: this.shipSalvageDay,
       };
-      window.localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
-      this.hasSave = true;
-      this.savedDay = this.day;
+      const h = Math.floor(this.minutes / 60) % 24;
+      const m = Math.floor(this.minutes % 60);
+      const meta: SaveSlotMeta = {
+        id: this.activeSaveId,
+        mapId: this.activeMapId,
+        mapName: getMapById(this.activeMapId).name,
+        day: this.day,
+        clock: `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`,
+        zone: zoneAt(this.px, this.py),
+        houseCount: this.getHouseCount(),
+        villagerCount: this.villagers.filter((v) => v.rescued).length,
+        health: Math.round(this.health),
+        updatedAt: Date.now(),
+      };
+      writeSaveSlotData(meta, payload);
+      this.savedSlots = listSaveSlots();
+      this.hasSave = this.savedSlots.length > 0;
+      this.savedDay = this.savedSlots[0]?.day ?? this.day;
     } catch {
       // ignore storage quota errors
     }
   }
 
   private clearSave() {
-    try {
-      window.localStorage.removeItem(SAVE_KEY);
-    } catch {
-      // ignore
+    if (this.activeSaveId) {
+      this.savedSlots = deleteSaveSlot(this.activeSaveId);
+      this.activeSaveId = null;
     }
-    this.hasSave = false;
-    this.savedDay = undefined;
+    this.hasSave = this.savedSlots.length > 0;
+    this.savedDay = this.savedSlots[0]?.day;
   }
 
   public respawn() {
@@ -3067,14 +3235,24 @@ export class IslaCuervoGame {
       this.syncAmbienceNow();
     }
 
-    // Player movement
+    // Player movement (camera-relative in 1P/3P character POV, world-aligned in overhead)
     const kb = this.settings.keyBindings;
+    const isCharacterPov = this.settings.cameraMode !== 'overhead';
     let mx = this.touchMoveX;
     let my = this.touchMoveY;
     if (this.keys.has(kb.moveUp) || this.keys.has('ArrowUp')) my -= 1;
     if (this.keys.has(kb.moveDown) || this.keys.has('ArrowDown')) my += 1;
-    if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) mx -= 1;
-    if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) mx += 1;
+    if (isCharacterPov) {
+      if (this.keys.has(kb.moveLeft)) mx -= 1;
+      if (this.keys.has(kb.moveRight)) mx += 1;
+      // Arrow left/right turn the view smoothly in first/third person (great for PC & TV remote!)
+      const turnRate = 2.1 * dt * (this.settings.lookSensitivity || 1);
+      if (this.keys.has('ArrowLeft')) this.pFacing -= turnRate;
+      if (this.keys.has('ArrowRight')) this.pFacing += turnRate;
+    } else {
+      if (this.keys.has(kb.moveLeft) || this.keys.has('ArrowLeft')) mx -= 1;
+      if (this.keys.has(kb.moveRight) || this.keys.has('ArrowRight')) mx += 1;
+    }
 
     let padSprint = false;
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
@@ -3086,10 +3264,23 @@ export class IslaCuervoGame {
         mx += ax;
         my += ay;
       }
+      // Right stick camera look in character POV
+      if (isCharacterPov) {
+        const rx = pad.axes[2] ?? 0;
+        const ry = pad.axes[3] ?? 0;
+        if (Math.abs(rx) > 0.2) this.pFacing += rx * 2.4 * dt * (this.settings.lookSensitivity || 1);
+        if (Math.abs(ry) > 0.2) this.camPitch = Math.max(-0.62, Math.min(0.58, this.camPitch - ry * 1.4 * dt));
+      }
       if (pad.buttons[12]?.pressed) my -= 1;
       if (pad.buttons[13]?.pressed) my += 1;
-      if (pad.buttons[14]?.pressed) mx -= 1;
-      if (pad.buttons[15]?.pressed) mx += 1;
+      if (pad.buttons[14]?.pressed) {
+        if (isCharacterPov) this.pFacing -= 2.1 * dt;
+        else mx -= 1;
+      }
+      if (pad.buttons[15]?.pressed) {
+        if (isCharacterPov) this.pFacing += 2.1 * dt;
+        else mx += 1;
+      }
       if (pad.buttons[6]?.pressed || pad.buttons[7]?.pressed) padSprint = true;
 
       const pressedNow = (idx: number) => Boolean(pad.buttons[idx]?.pressed);
@@ -3098,6 +3289,7 @@ export class IslaCuervoGame {
       if (justPressed(0)) this.triggerAction();
       if (justPressed(1)) this.triggerDash();
       if (justPressed(2)) this.quickUseFoodOrMed();
+      if (justPressed(3)) this.cycleCameraMode();
       if (justPressed(9)) this.setPaused(true);
       if (justPressed(4) || justPressed(5)) {
         const order: EquippedTool[] = ['mano', 'hacha', 'pico', 'lanza', 'arco', 'antorcha'];
@@ -3135,15 +3327,28 @@ export class IslaCuervoGame {
       this.pSpeedCur = dashSpeed;
     } else if (mag > 0.05) {
       if (this.playerPosture !== 'stand') this.standUp();
-      const nx = mx / Math.max(1, mag);
-      const ny = my / Math.max(1, mag);
+      const inX = mx / Math.max(1, mag);
+      const inY = my / Math.max(1, mag);
+      let nx = inX;
+      let ny = inY;
+      if (isCharacterPov) {
+        // Forward = -inY along pFacing; Strafe right = inX perpendicular to pFacing
+        const forward = -inY;
+        const strafe = inX;
+        const cosF = Math.cos(this.pFacing);
+        const sinF = Math.sin(this.pFacing);
+        nx = cosF * forward - sinF * strafe;
+        ny = sinF * forward + cosF * strafe;
+      }
       const overweight = this.currentWeightKg() > this.maxWeightKg() ? 0.7 : 1;
       const speedMult =
         (this.countItem('Botas de explorador') > 0 ? 1.22 : 1) *
         (this.hasBuff('speed') ? 1.35 : 1);
       const baseSpeed = (sprinting ? 260 : 185) * overweight * speedMult;
       this.movePlayerWithCollisions(nx * baseSpeed * dt, ny * baseSpeed * dt);
-      this.pFacing = Math.atan2(ny, nx);
+      if (!isCharacterPov) {
+        this.pFacing = Math.atan2(ny, nx);
+      }
       this.pWalkCycle += dt * (sprinting ? 14 : 9.5);
       this.pSpeedCur = baseSpeed;
       if (sprinting) this.energy = Math.max(0, this.energy - dt * 7);
@@ -3802,6 +4007,45 @@ export class IslaCuervoGame {
   // ===== RENDERING =====
 
   private render() {
+    const use3d = this.settings.cameraMode !== 'overhead' && this.fpRenderer !== null;
+    if (use3d && this.fpRenderer) {
+      this.fpRenderer.render({
+        elapsed: this.elapsed,
+        minutes: this.minutes,
+        weather: this.weather,
+        tide: this.tide,
+        px: this.px,
+        py: this.py,
+        pFacing: this.pFacing,
+        camPitch: this.camPitch,
+        pWalkCycle: this.pWalkCycle,
+        pSpeedCur: this.pSpeedCur,
+        backpackLevel: this.backpackLevel,
+        armorTier: this.armorTier,
+        hasHelmet: this.hasHelmet,
+        hasShield: this.countItem('Escudo de corteza') > 0,
+        equipped: this.equipped,
+        swingTimer: this.swingTimer,
+        swingDuration: this.swingDuration,
+        hurtFlash: this.hurtFlash,
+        dashTimer: this.dashTimer,
+        playerPosture: this.playerPosture,
+        eatTimer: this.eatTimer,
+        lightningAlpha: this.lightningAlpha,
+        resources: this.resources,
+        structures: this.structures,
+        escapeSites: this.escapeSites,
+        groundDrops: this.groundDrops,
+        deathBags: this.deathBags,
+        creatures: this.creatures,
+        villagers: this.villagers,
+        projectiles: this.projectiles,
+        status: this.status,
+        settings: this.settings,
+      });
+      return;
+    }
+
     const shakeX = this.settings.cameraShake && this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
     const shakeY = this.settings.cameraShake && this.shakeMag > 0 ? (Math.random() - 0.5) * this.shakeMag * 2 : 0;
 
@@ -3968,6 +4212,10 @@ export class IslaCuervoGame {
       audioOn: this.audio.isEnabled(),
       hasSave: this.hasSave,
       savedDay: this.savedDay,
+      mapId: this.activeMapId,
+      mapName: getMapById(this.activeMapId).name,
+      activeSaveId: this.activeSaveId,
+      savedSlots: [...this.savedSlots],
       settings: {
         ...this.settings,
         keyBindings: { ...this.settings.keyBindings },
@@ -4013,6 +4261,7 @@ export class IslaCuervoGame {
     this.canvas.width = Math.round(this.viewW * dpr);
     this.canvas.height = Math.round(this.viewH * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.fpRenderer?.setSize(this.viewW, this.viewH, this.settings.quality);
   };
 
   private onKeyDown = (e: KeyboardEvent) => {
@@ -4044,6 +4293,8 @@ export class IslaCuervoGame {
 
     if (e.code === kb.action || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
       this.triggerAction();
+    } else if (e.code === 'KeyF') {
+      this.cycleCameraMode();
     } else if (e.code === 'Digit1') {
       this.equipTool('mano');
     } else if (e.code === 'Digit2') {
@@ -4083,15 +4334,46 @@ export class IslaCuervoGame {
     this.keys.clear();
     this.touchMoveX = 0;
     this.touchMoveY = 0;
+    this.lookDragging = false;
   };
 
   private onCanvasPointerDown = (e: PointerEvent) => {
-    if (this.status !== 'playing' || this.modalOpen || e.pointerType === 'touch') return;
+    if (this.status !== 'playing' || this.modalOpen) return;
+    if (this.settings.cameraMode !== 'overhead') {
+      this.lookDragging = true;
+      this.lookDragMoved = 0;
+      this.lookLastX = e.clientX;
+      this.lookLastY = e.clientY;
+      return;
+    }
+    if (e.pointerType === 'touch') return;
     const rect = this.canvas.getBoundingClientRect();
     const wx = e.clientX - rect.left + (this.camX - this.viewW / 2);
     const wy = e.clientY - rect.top + (this.camY - this.viewH / 2);
     this.pFacing = Math.atan2(wy - this.py, wx - this.px);
     this.triggerAction();
+  };
+
+  private onWindowPointerMove = (e: PointerEvent) => {
+    if (this.status !== 'playing' || this.modalOpen || this.settings.cameraMode === 'overhead') return;
+    if (document.pointerLockElement && (document.pointerLockElement === this.canvas || document.pointerLockElement === this.canvas3d)) {
+      this.lookBy(e.movementX, e.movementY);
+      return;
+    }
+    if (!this.lookDragging) return;
+    const dx = e.clientX - this.lookLastX;
+    const dy = e.clientY - this.lookLastY;
+    this.lookDragMoved += Math.hypot(dx, dy);
+    this.lookLastX = e.clientX;
+    this.lookLastY = e.clientY;
+    this.lookBy(dx, dy);
+  };
+
+  private onWindowPointerUp = () => {
+    if (this.lookDragging && this.lookDragMoved < 8 && this.status === 'playing' && !this.modalOpen) {
+      this.triggerAction();
+    }
+    this.lookDragging = false;
   };
 
   private onVisibilityChange = () => {
@@ -4103,8 +4385,11 @@ export class IslaCuervoGame {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.onBlur);
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('pointermove', this.onWindowPointerMove);
+    window.addEventListener('pointerup', this.onWindowPointerUp);
     document.addEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.addEventListener('pointerdown', this.onCanvasPointerDown);
+    this.canvas3d?.addEventListener('pointerdown', this.onCanvasPointerDown);
 
     if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
       this.resizeObserver = new ResizeObserver(this.handleResize);
@@ -4118,9 +4403,13 @@ export class IslaCuervoGame {
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.onBlur);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('pointermove', this.onWindowPointerMove);
+    window.removeEventListener('pointerup', this.onWindowPointerUp);
     document.removeEventListener('visibilitychange', this.onVisibilityChange);
     this.canvas.removeEventListener('pointerdown', this.onCanvasPointerDown);
+    this.canvas3d?.removeEventListener('pointerdown', this.onCanvasPointerDown);
     if (this.resizeObserver) this.resizeObserver.disconnect();
+    this.fpRenderer?.dispose();
     this.audio.dispose();
   }
 }

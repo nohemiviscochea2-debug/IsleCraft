@@ -929,6 +929,50 @@ export function SettingsDrawer({ settings, fps, onChange, onTestSound, onClose }
                 </div>
               </div>
 
+              <div>
+                <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#cfc4ae]">
+                  Perspectiva de cámara (tecla F)
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      { id: 'first_person' as const, title: '1ª Persona (Ojos)', desc: 'Mira el mundo desde tu personaje.' },
+                      { id: 'third_person' as const, title: '3ª Persona', desc: 'Cámara cercana tras tu espalda.' },
+                      { id: 'overhead' as const, title: 'Cenital (Mapa)', desc: 'Vista clásica desde arriba.' },
+                    ]
+                  ).map((cam) => (
+                    <button
+                      key={cam.id}
+                      type="button"
+                      onClick={() => onChange({ ...settings, cameraMode: cam.id })}
+                      className={`rounded-lg border p-2.5 text-left transition ${
+                        settings.cameraMode === cam.id
+                          ? 'border-[#d98a36] bg-[#241c12] text-[#f5cfa0]'
+                          : 'border-[#e8dfce]/12 bg-[#0e1211] text-[#cfc4ae] hover:border-[#e8dfce]/30'
+                      }`}
+                    >
+                      <div className="text-xs font-semibold">{cam.title}</div>
+                      <div className="mt-0.5 text-[10px] opacity-80">{cam.desc}</div>
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2.5 flex items-center gap-3">
+                  <span className="text-xs text-[#cfc4ae]">Sensibilidad de mirada</span>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={2.0}
+                    step={0.1}
+                    value={settings.lookSensitivity}
+                    onChange={(e) => onChange({ ...settings, lookSensitivity: Number(e.target.value) })}
+                    className="flex-1 accent-[#d98a36]"
+                  />
+                  <span className="w-8 text-right font-mono text-xs tabular-nums text-[#f4ecdc]">
+                    {settings.lookSensitivity.toFixed(1)}
+                  </span>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-lg border border-[#e8dfce]/12 bg-[#0e1211] p-3">
                   <div className="mb-2 text-xs font-semibold text-[#f2e8d6]">Resolución interna</div>
@@ -1124,6 +1168,7 @@ interface PauseDrawerProps {
   onOpenMissions: () => void;
   onOpenVillage: () => void;
   onRestart: () => void;
+  onReturnToTitle: () => void;
 }
 
 export function PauseDrawer({
@@ -1136,6 +1181,7 @@ export function PauseDrawer({
   onOpenMissions,
   onOpenVillage,
   onRestart,
+  onReturnToTitle,
 }: PauseDrawerProps) {
   const routes: { id: EscapeRouteId; icon: React.ReactNode; color: string }[] = [
     { id: 'balsa', icon: <Anchor className="h-3.5 w-3.5 text-[#7db6db]" />, color: 'text-[#7db6db]' },
@@ -1217,6 +1263,14 @@ export function PauseDrawer({
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reiniciar
+              </button>
+              <button
+                type="button"
+                onClick={onReturnToTitle}
+                className="col-span-2 flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[#e8dfce]/16 bg-[#0e1211] px-3 text-xs font-medium text-[#e8dfce] hover:border-[#d98a36]/70"
+              >
+                <Home className="h-3.5 w-3.5 text-[#d98a36]" />
+                Mapas y partidas guardadas
               </button>
             </div>
           </div>
